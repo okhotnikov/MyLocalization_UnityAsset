@@ -12,11 +12,22 @@ namespace MLoc.Targets
 
         protected override void OnValidate()
         {
+            EnsureTarget();
             base.OnValidate();
+        }
 
+        protected override void EnableInternal()
+        {
+            EnsureTarget();
+            base.EnableInternal();
+        }
+
+        private void EnsureTarget()
+        {
             if (_target == null)
                 _target = GetComponent<TMP_Text>();
 
+#if UNITY_EDITOR
             if (_target == null)
             {
                 var canvas = GetComponentInParent<Canvas>();
@@ -33,9 +44,10 @@ namespace MLoc.Targets
                     _target = gameObject.AddComponent<TextMeshPro>();
                 }
             }
+#endif
 
             if (_target == null)
-                Debug.LogError("TextMeshProMyColorTarget requires a TMP_Text component.");
+                Debug.LogError("TextMeshProMyLocalizationTarget requires a TMP_Text component.", this);
         }
 
         protected override string GetBaseText() => _target?.text;

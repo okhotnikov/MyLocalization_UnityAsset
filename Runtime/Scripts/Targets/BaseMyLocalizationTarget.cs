@@ -9,6 +9,7 @@ namespace MLoc.Targets
     {
         [SerializeField] protected MyLocalizationTarget _data = new();
         protected virtual UnityEngine.Object Target { get; } = null;
+        private MyLocalization _subscribedLocalization;
 
         protected virtual void OnValidate()
         {
@@ -34,6 +35,7 @@ namespace MLoc.Targets
             }
             else
             {
+                UnityEditor.EditorApplication.delayCall -= EnableInternal;
                 UnityEditor.EditorApplication.delayCall += EnableInternal;
             }
 #else
@@ -43,23 +45,35 @@ namespace MLoc.Targets
 
         protected virtual void OnDisable()
         {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.delayCall -= EnableInternal;
+#endif
             DisableInternal();
         }
 
         protected virtual void EnableInternal()
         {
+            if (this == null || !isActiveAndEnabled)
+                return;
+
             TryUpdateLocalization(out _);
             SetDirty();
             RecordPrefabInstancePropertyModifications();
 
-            MyLocalization.Instance.OnDictionaryChanged += UpdateLocalization;
-            MyLocalization.Instance.OnLanguageChanged += UpdateLocalization;
+            DisableInternal();
+            _subscribedLocalization = MyLocalization.Instance;
+            _subscribedLocalization.OnDictionaryChanged += UpdateLocalization;
+            _subscribedLocalization.OnLanguageChanged += UpdateLocalization;
         }
 
         protected virtual void DisableInternal()
         {
-            MyLocalization.Instance.OnDictionaryChanged -= UpdateLocalization;
-            MyLocalization.Instance.OnLanguageChanged -= UpdateLocalization;
+            if (_subscribedLocalization == null)
+                return;
+
+            _subscribedLocalization.OnDictionaryChanged -= UpdateLocalization;
+            _subscribedLocalization.OnLanguageChanged -= UpdateLocalization;
+            _subscribedLocalization = null;
         }
 
         protected virtual void UpdateLocalization(MyLocalizationDictionary dictionary)
