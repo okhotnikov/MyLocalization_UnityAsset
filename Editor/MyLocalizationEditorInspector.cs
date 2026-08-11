@@ -1,25 +1,25 @@
 namespace MLoc.Editor
 {
-    using System.Collections;
     using UnityEditor;
     using UnityEngine;
 
     public static class MyLocalizationEditorInspector
     {
         [InitializeOnLoadMethod]
-        public static IEnumerator Initialize()
+        public static void Initialize()
         {
-            yield return new WaitForEndOfFrame();
-            var myLoc = MyLocalization.Instance;
-            Show();
+            EditorApplication.delayCall += InitializeLocalization;
+        }
+
+        private static void InitializeLocalization()
+        {
+            _ = MyLocalization.Instance;
         }
 
         [MenuItem("Assets/MyLocalization/Reset localization")]
-        public static void ResetGallery()
+        public static void ResetLocalization()
         {
-            var cg = MyLocalization.Instance;
-            // cg.Clear();
-            cg.InitByDefault();
+            MyLocalization.Instance.ForceReload();
             Show().Init();
         }
 

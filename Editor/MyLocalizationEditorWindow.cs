@@ -75,11 +75,21 @@ namespace MLoc.Editor
             }
 
             var rawDicts = MyLocalization.ParseJObject(dictionaryJObject);
+            _editorDictionariesData.Clear();
             _editorDictionariesDataCache = new Dictionary<LanguageCode, Dictionary<string, string>>();
             foreach (var (langCodeStr, dictionary) in rawDicts)
             {
-                if (Enum.TryParse(langCodeStr, out LanguageCode langCode))
-                    _editorDictionariesDataCache.Add(langCode, dictionary);
+                if (!Settings.TryParseLanguageCode(langCodeStr, out var langCode))
+                    continue;
+
+                if (!_editorDictionariesDataCache.TryGetValue(langCode, out var cachedDictionary))
+                {
+                    cachedDictionary = new Dictionary<string, string>();
+                    _editorDictionariesDataCache[langCode] = cachedDictionary;
+                }
+
+                foreach (var pair in dictionary)
+                    cachedDictionary[pair.Key] = pair.Value;
             }
 
             CreateSettingsGUI(localization, mainContainer);
@@ -105,7 +115,14 @@ namespace MLoc.Editor
             _ddDictionarySelector = _settingsPanel.Query<DropdownField>(_uiName_dropdownDictionarySelector).First();
             _ddDictionarySelector.RegisterValueChangedCallback(chEvent =>
             {
-                // MyLocalization.Instance.ApplyLangCodes();
+                if (!Enum.TryParse(chEvent.newValue, out SystemLanguage systemLanguage) ||
+                    !localization.SetLanguage(systemLanguage))
+                {
+                    Debug.LogWarning($"Unable to switch localization to <{chEvent.newValue}>.");
+                    UpdateDictionarySelector(localization);
+                    return;
+                }
+
                 var msg = $"Dictionary Changed: {chEvent.newValue}";
                 SaveChanges(msg);
             });
@@ -140,7 +157,8 @@ namespace MLoc.Editor
             else
             {
                 credentialsPath = Settings.BaseCredentialFilePath;
-                var msg = $"Credentials path changed: {MyLocalization.Instance.CredentialFilePath}";
+                localization.CredentialFilePath = credentialsPath;
+                var msg = $"Credentials path changed: {localization.CredentialFilePath}";
                 SaveChanges(msg);
             }
 
@@ -195,7 +213,13 @@ namespace MLoc.Editor
             dictionaryTabsContainer.Add(newTab);
 
             var dictionaryDataEditor = _editorDictionariesData[langCode.ToString()] = InitTabComponents(tabDictionaryView, langCode);
-            foreach (var translatePairs in _editorDictionariesDataCache[langCode])
+            if (!_editorDictionariesDataCache.TryGetValue(langCode, out var dictionary))
+            {
+                Debug.LogWarning($"Dictionary data for language <{langCode}> was not found.");
+                return;
+            }
+
+            foreach (var translatePairs in dictionary)
                 AddTranslatePairInGUI(dictionaryDataEditor, (translatePairs.Key, translatePairs.Value));
 
             if (MyLocalization.Instance.ActiveDictionary.LangCode == langCode)
@@ -209,15 +233,14 @@ namespace MLoc.Editor
             {
                 _editorDictionariesDataCache[langCode] = new Dictionary<string, string>(_editorDictionariesDataCache[langCode].OrderBy(p => p.Key));
 
-                foreach (var editorData in _editorDictionariesData.Values)
-                {
-                    var pairs = editorData.TranslatePairsData.Values.ToList();
-                    foreach (var pair in pairs)
-                        pair.PanelView.RemoveFromHierarchy();
+                var editorData = _editorDictionariesData[langCode.ToString()];
+                var pairs = editorData.TranslatePairsData.Values.ToList();
+                foreach (var pair in pairs)
+                    pair.PanelView.RemoveFromHierarchy();
 
-                    foreach (var translatePairs in _editorDictionariesDataCache[langCode])
-                        AddTranslatePairInGUI(editorData, (translatePairs.Key, translatePairs.Value));
-                }
+                editorData.TranslatePairsData.Clear();
+                foreach (var translatePairs in _editorDictionariesDataCache[langCode])
+                    AddTranslatePairInGUI(editorData, (translatePairs.Key, translatePairs.Value));
 
                 var msg = $"Tags sorted";
                 SaveChanges(msg);
@@ -260,7 +283,7 @@ namespace MLoc.Editor
             _ddDictionarySelector.choices = names;
 
             var activeDictionaryName = Settings.GetSystemLanguage(localization.ActiveDictionary.LangCode).ToString();
-            _ddDictionarySelector.value = activeDictionaryName;
+            _ddDictionarySelector.SetValueWithoutNotify(activeDictionaryName);
         }
 
         private void SaveChanges(string msg)
@@ -269,7 +292,6 @@ namespace MLoc.Editor
 
             base.SaveChanges();
             MyLocalization.Instance.Save();
-            Undo.RecordObject(Settings.DataAssetFile, msg);
 
             if (_logsEnabled)
                 Debug.Log(msg);

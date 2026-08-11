@@ -59,7 +59,7 @@ namespace MLoc.Editor
             _filterTextField = new ToolbarSearchField();
             _filterTextField.AddToClassList("filter-text-field");
             _filterTextField.placeholderText = "Search...";
-            _filterTextField.value = "Search...";
+            _filterTextField.value = string.Empty;
 
             _dropDownContainer.Add(_filterTextField);
 
@@ -96,6 +96,9 @@ namespace MLoc.Editor
 
         public void AddItem(string locTag, string locText)
         {
+            if (string.IsNullOrEmpty(locTag) || _items.ContainsKey(locTag))
+                return;
+
             var itemContainer = new VisualElement();
             itemContainer.AddToClassList("dropdown-item");
 
@@ -125,9 +128,14 @@ namespace MLoc.Editor
 
         public void ClearItems()
         {
+            foreach (var (_, item) in _items.Values)
+                item.RemoveFromHierarchy();
+
             _items.Clear();
-            _dropDownContainer.Clear();
             _selectedLocalizationTag = null;
+            _selectedTagNameLabel.text = "Tag";
+            _selectedTagTextLabel.text = "TagText";
+            _filterTextField.SetValueWithoutNotify(string.Empty);
         }
 
         public void RegisterValueChangedCallback(EventCallback<ChangeEvent<string>> callback)

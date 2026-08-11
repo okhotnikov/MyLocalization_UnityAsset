@@ -27,7 +27,7 @@ namespace MLoc.Services
         {
             try
             {
-                var credentialsPath = Path.Combine(Application.dataPath, MyLocalization.Instance.CredentialFilePath);
+                var credentialsPath = GetCredentialsPath();
                 GoogleCredential credential;
 
                 using (var stream = new FileStream(credentialsPath, FileMode.Open, FileAccess.Read))
@@ -55,7 +55,7 @@ namespace MLoc.Services
             try
             {
                 var documentId = string.Empty;
-                var credentialsPath = Path.Combine(Application.dataPath, MyLocalization.Instance.CredentialFilePath);
+                var credentialsPath = GetCredentialsPath();
                 using (var stream = new FileStream(credentialsPath, FileMode.Open, FileAccess.Read))
                 {
                     using (var reader = new StreamReader(stream))
@@ -80,11 +80,12 @@ namespace MLoc.Services
                     if (!sheetName.Equals(targetSheetName))
                         continue;
 
-                    var range = $"{sheetName}";
+                    var range = $"'{sheetName.Replace("'", "''")}'";
                     var dataRequest = _sheetsService.Spreadsheets.Values.Get(documentId, range);
                     var dataResponse = dataRequest.Execute();
 
-                    resultValueRange.AddRange(dataResponse.Values.Select(innerList => innerList.ToList()));
+                    if (dataResponse.Values != null)
+                        resultValueRange.AddRange(dataResponse.Values.Select(innerList => innerList.ToList()));
                 }
 
                 Debug.Log("<b>Google Sheets:</b> Data retrieved successfully!");
@@ -100,6 +101,25 @@ namespace MLoc.Services
         public List<List<object>> DownloadSheet(string targetSheetName = "Localization")
         {
             return GetSheetData(targetSheetName);
+        }
+
+        private static string GetCredentialsPath()
+        {
+            var configuredPath = MyLocalization.Instance.CredentialFilePath;
+            if (string.IsNullOrWhiteSpace(configuredPath))
+                configuredPath = Settings.BaseCredentialFilePath;
+
+            if (Path.IsPathRooted(configuredPath))
+                return configuredPath;
+
+            var normalizedPath = configuredPath.Replace('\\', '/');
+            if (normalizedPath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+            {
+                var projectPath = Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath;
+                return Path.Combine(projectPath, normalizedPath);
+            }
+
+            return Path.Combine(Application.dataPath, normalizedPath);
         }
     }
 }

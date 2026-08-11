@@ -13,6 +13,12 @@ namespace MLoc.Services
         public void ParseAndSave(List<List<object>> value)
         {
             var normalizedData = NormalizeSheetData(value);
+            if (normalizedData.Count == 0)
+            {
+                Debug.LogError("<b>Google Sheets:</b> Downloaded sheet contains no localization rows. Existing dictionary was not overwritten.");
+                return;
+            }
+
             SaveLocalization(normalizedData);
         }
 
@@ -44,7 +50,16 @@ namespace MLoc.Services
                     rowDict[key] = value;
                 }
 
-                string id = row[0]?.ToString() ?? $"Row_{i}";
+                var id = row[0]?.ToString();
+                if (string.IsNullOrWhiteSpace(id))
+                {
+                    Debug.LogWarning($"<b>Google Sheets:</b> Row {i + 1} has no localization key and was skipped.");
+                    continue;
+                }
+
+                if (result.ContainsKey(id))
+                    Debug.LogWarning($"<b>Google Sheets:</b> Duplicate localization key <{id}>. The last row wins.");
+
                 result[id] = rowDict;
             }
 
@@ -60,8 +75,7 @@ namespace MLoc.Services
                 JsonUtils.WriteJson(Settings.DictionaryAssetsFilePath, json);
 
 #if UNITY_EDITOR
-                AssetDatabase.Refresh();
-                EditorUtility.SetDirty(Settings.DictionaryAssetFile);
+                AssetDatabase.ImportAsset(Settings.DictionaryAssetsFilePath, ImportAssetOptions.ForceUpdate);
 #endif
             }
             catch (Exception ex)
