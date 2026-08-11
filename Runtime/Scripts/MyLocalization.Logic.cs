@@ -22,62 +22,75 @@ namespace MLoc
             return config;
         }
 
-        private void NotifyAndRemoveDuplicates()
+        private string GetTranslationValueRecursive(LanguageCode langCode, string key, JObject dict, HashSet<string> visitedKeys)
         {
-            var duplicates = _localizationLinks
-                .GroupBy(link => link)
-                .Where(group => group.Count() > 1)
-                .Select(group => new { Link = group.Key, Count = group.Count() })
-                .ToList();
-
-            if (duplicates.Any())
+            if (!visitedKeys.Add(key))
             {
-                Console.WriteLine("Duplicates found:");
+                Debug.LogError($"Cyclic localization reference detected for key <{key}>.");
+                return $"#{key}#";
+            }
 
-                foreach (var duplicate in duplicates)
+            if (dict[key] is not JObject valueObject)
+            {
+                Debug.LogWarning($"Localization key <{key}> must contain an object with language values.");
+                return $"#{key}#";
+            }
+
+            TryGetTranslationValueExact(valueObject, Settings.EnglishCodeString, out var englishValue);
+            if (!string.IsNullOrEmpty(englishValue) && englishValue.StartsWith("$", StringComparison.Ordinal))
+            {
+                var nestedKey = englishValue.Substring(1);
+                if (string.IsNullOrWhiteSpace(nestedKey) || dict[nestedKey] == null)
                 {
-                    Console.WriteLine($"Tag: {duplicate.Link.LocalizedTag}, Count: {duplicate.Count}");
+                    Debug.LogWarning($"Localization reference <{key}> points to missing key <{nestedKey}>.");
+                    return $"#{key}#";
                 }
 
-                _localizationLinks = _localizationLinks.Distinct().ToList();
-                Console.WriteLine("Duplicates removed.");
-            }
-            else
-            {
-                Console.WriteLine("Duplicates not found.");
-            }
-        }
-
-        private string GetTranslationValueRecursive(string langCode, string key, JObject jvalue, bool isEnglish, JObject dict)
-        {
-            var enValue = GetTranslationValueExact(jvalue, Settings.EnglishCodeString);
-            if (enValue.StartsWith("$"))
-            {
-                var nestedKey = enValue.Substring(1);
-                var nestedValue = (JObject)dict[nestedKey];
-                return GetTranslationValueRecursive(langCode, nestedKey, nestedValue, isEnglish, dict);
+                return GetTranslationValueRecursive(langCode, nestedKey, dict, visitedKeys);
             }
 
-            var stringValue = isEnglish ? enValue : GetTranslationValueExact(jvalue, langCode);
-            if (!string.IsNullOrEmpty(stringValue))
-                return stringValue;
+            foreach (var languageKey in Settings.GetDictionaryLanguageKeys(langCode))
+            {
+                if (TryGetTranslationValueExact(valueObject, languageKey, out var localizedValue) &&
+                    !string.IsNullOrEmpty(localizedValue))
+                {
+                    return localizedValue;
+                }
+            }
+
+            if (langCode != LanguageCode.en && !string.IsNullOrEmpty(englishValue))
+            {
+                Debug.LogWarning($"Missing {langCode} translation for key <{key}>. English fallback is used.");
+                return englishValue;
+            }
 
             Debug.LogWarning($"Missing {langCode} translation, key <{key}>");
             return $"#{key}#";
         }
 
-        private string GetTranslationValueExact(JObject valueObject, string code)
+        private static bool TryGetTranslationValueExact(JObject valueObject, string code, out string value)
         {
             var translationToken = valueObject[code];
-            return (string)((JValue)translationToken).Value;
+            if (translationToken == null || translationToken.Type == JTokenType.Null)
+            {
+                value = null;
+                return false;
+            }
+
+            value = translationToken.Type == JTokenType.String
+                ? translationToken.Value<string>()
+                : translationToken is JValue primitiveValue
+                    ? Convert.ToString(primitiveValue.Value, CultureInfo.InvariantCulture)
+                    : translationToken.ToString();
+            return true;
         }
 
         private object ParseOperand(string operand, params (string key, object value)[] args)
         {
             if (operand.EndsWith("%"))
-                operand = operand.Remove(operand.Length - 2);
+                operand = operand.Remove(operand.Length - 1);
 
-            if (double.TryParse(operand, out var constant))
+            if (double.TryParse(operand, NumberStyles.Float, CultureInfo.InvariantCulture, out var constant))
                 return constant;
 
             foreach (var arg in args)
@@ -90,9 +103,9 @@ namespace MLoc
         private object ParseOperand(string operand, params ReplaceNumberParamsArg[] args)
         {
             if (operand.EndsWith("%"))
-                operand = operand.Remove(operand.Length - 2);
+                operand = operand.Remove(operand.Length - 1);
 
-            if (double.TryParse(operand, out var result))
+            if (double.TryParse(operand, NumberStyles.Float, CultureInfo.InvariantCulture, out var result))
                 return result;
 
             for (var i = 0; i < args.Length; i++)
@@ -107,17 +120,19 @@ namespace MLoc
 
         private void ConvertToRuntimeMode()
         {
-            _runtimeLangCode = _dictionary.LangCode;
-            foreach (var pair in _dictionary.TranslatePairs)
-                _runtimeDictionary.Add(pair.LocalizedTag, pair.LocalizedText);
+            if (_dictionary == null)
+                return;
 
-#if !UNITY_EDITOR
-            _dictionary = new (LanguageCode.xx);
-#endif
+            _runtimeLangCode = _dictionary.LangCode;
+            _runtimeDictionary = _dictionary.TranslatePairs
+                .Where(pair => pair != null && !string.IsNullOrEmpty(pair.LocalizedTag))
+                .GroupBy(pair => pair.LocalizedTag)
+                .ToDictionary(group => group.Key, group => group.Last().LocalizedText);
         }
 
         public void Sync()
         {
+            _isSynced = false;
             var dictionaryJObject = LoadDictionaryJson();
             if (dictionaryJObject == null)
             {
@@ -125,30 +140,42 @@ namespace MLoc
                 return;
             }
 
-            var languageCodeCount = Enum.GetValues(typeof(LanguageCode)).Length;
-            var countOfSupportedLanguages = Settings.CountSupportedLanguages;
-            if (languageCodeCount != countOfSupportedLanguages)
-            {
-                Debug.LogWarning($"Count of supported languages in settings ({countOfSupportedLanguages}) doesn't match the count of LanguageCode enum values ({languageCodeCount}).");
-                return;
-            }
-
             var names = ReadLanguageNamesInDictionary(dictionaryJObject);
-            if (names.Count > countOfSupportedLanguages)
+            if (names.Count == 0)
             {
-                Debug.LogWarning($"Count of language names in dictionary ({names.Count}) exceeds the count of supported languages ({countOfSupportedLanguages}).");
+                Debug.LogWarning("No supported languages were found in the dictionary.");
                 return;
             }
 
             ApplyLangCodes(names);
-            ApplyDictionary(dictionaryJObject);
+
+            var activeLangCode = ActiveDictionaryLangCode;
+            if (activeLangCode == LanguageCode.xx || !names.ContainsKey(activeLangCode))
+                activeLangCode = GetFallbackLanguageCode(names.Keys);
+
+            if (!TryApplyDictionary(dictionaryJObject, activeLangCode))
+                return;
+
+            _isSynced = true;
+            NotifyDictionaryChanged(_dictionary);
         }
 
         public void ForceReload()
         {
 #if UNITY_EDITOR
-            _instance = null;
-            _instance = Load();
+            var reloaded = Load();
+            if (reloaded == null)
+                return;
+
+            _localizationLinks = reloaded._localizationLinks;
+            _dictionaryLangCodes = reloaded._dictionaryLangCodes;
+            _dictionary = reloaded._dictionary;
+            _credentialFilePath = reloaded._credentialFilePath;
+            _expandExternalSettings = reloaded._expandExternalSettings;
+            _logsEnabled = reloaded._logsEnabled;
+            _inverseSorting = reloaded._inverseSorting;
+            _isLoaded = true;
+            _isSynced = false;
             Sync();
 #endif
         }
@@ -161,7 +188,8 @@ namespace MLoc
                 ResolveCollisions();
                 FileUtils.EnsureDirectoryExists(Settings.DataAssetsFilePath);
                 JsonUtils.WriteJson(Settings.DataAssetsFilePath, JsonUtility.ToJson(this, true));
-                UnityEditor.EditorUtility.SetDirty(Settings.DataAssetFile);
+                UnityEditor.AssetDatabase.ImportAsset(Settings.DataAssetsFilePath, UnityEditor.ImportAssetOptions.ForceUpdate);
+                _isLoaded = true;
             }
             catch (Exception ex)
             {
@@ -175,48 +203,132 @@ namespace MLoc
 
         public void NotifyDictionaryChanged(MyLocalizationDictionary dictionary)
         {
-            try
+            NotifySubscribers(OnDictionaryChanged, dictionary);
+        }
+
+        private void NotifyLanguageChanged(MyLocalizationDictionary dictionary)
+        {
+            NotifySubscribers(OnLanguageChanged, dictionary);
+        }
+
+        private static void NotifySubscribers(Action<MyLocalizationDictionary> subscribers, MyLocalizationDictionary dictionary)
+        {
+            if (subscribers == null)
+                return;
+
+            foreach (Action<MyLocalizationDictionary> subscriber in subscribers.GetInvocationList())
             {
-                OnDictionaryChanged?.Invoke(dictionary);
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
+                try
+                {
+                    subscriber(dictionary);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception);
+                }
             }
         }
 
         public void ApplyDictionary(JObject dictionaryJObject)
         {
-            var activeLangCode = ActiveDictionary.LangCode;
-            if (activeLangCode == LanguageCode.xx)
+            if (dictionaryJObject == null)
+                throw new ArgumentNullException(nameof(dictionaryJObject));
+
+            var activeLangCode = ActiveDictionaryLangCode;
+            var languageNames = ReadLanguageNamesInDictionary(dictionaryJObject);
+            if (languageNames.Count == 0)
+                return;
+
+            ApplyLangCodes(languageNames);
+            if (activeLangCode == LanguageCode.xx || !languageNames.ContainsKey(activeLangCode))
+                activeLangCode = GetFallbackLanguageCode(languageNames.Keys);
+
+            if (!TryApplyDictionary(dictionaryJObject, activeLangCode))
+                return;
+
+            _isSynced = true;
+            NotifyDictionaryChanged(_dictionary);
+        }
+
+        public bool SetLanguage(LanguageCode languageCode)
+        {
+            if (languageCode == LanguageCode.xx)
             {
-                activeLangCode = Settings.DefaultLanguageCode;
+                Debug.LogWarning("Unknown is not a selectable localization language.");
+                return false;
             }
 
-            var codeStr = activeLangCode.ToString();
-            var isEnglish = activeLangCode == LanguageCode.en;
+            var dictionaryJObject = LoadDictionaryJson();
+            if (dictionaryJObject == null)
+                return false;
 
-            _dictionary = new MyLocalizationDictionary(activeLangCode);
-            _runtimeDictionary = new Dictionary<string, string>();
-            _runtimeLangCode = activeLangCode;
+            var languageNames = ReadLanguageNamesInDictionary(dictionaryJObject);
+            if (!languageNames.ContainsKey(languageCode))
+            {
+                Debug.LogWarning($"Language <{languageCode}> is not present in the localization dictionary.");
+                return false;
+            }
+
+            ApplyLangCodes(languageNames);
+            if (!TryApplyDictionary(dictionaryJObject, languageCode))
+                return false;
+
+            _isSynced = true;
+            NotifyLanguageChanged(_dictionary);
+            return true;
+        }
+
+        public bool SetLanguage(SystemLanguage language) => SetLanguage(Settings.GetLanguageCode(language));
+
+        private bool TryApplyDictionary(JObject dictionaryJObject, LanguageCode languageCode)
+        {
+            var dictionary = new MyLocalizationDictionary(languageCode);
+            var runtimeDictionary = new Dictionary<string, string>();
+            var localizationLinks = new List<MyLocalizationLink>();
 
             foreach (var token in dictionaryJObject)
             {
-                var translationKey = token.Key;
-                var jValue = (JObject)token.Value;
+                if (token.Value is not JObject)
+                {
+                    Debug.LogWarning($"Localization key <{token.Key}> is ignored because its value is not an object.");
+                    continue;
+                }
 
-                var translation = GetTranslationValueRecursive(codeStr, translationKey, jValue, isEnglish, dictionaryJObject);
-                var pair = new MyTranslatePair(translationKey, translation);
-                _dictionary.AddTranslatePair(pair);
+                var translation = GetTranslationValueRecursive(
+                    languageCode,
+                    token.Key,
+                    dictionaryJObject,
+                    new HashSet<string>(StringComparer.Ordinal));
 
-                var link = new MyLocalizationLink(translationKey);
-                if (!_localizationLinks.Contains(link))
-                    _localizationLinks.Add(link);
+                dictionary.AddTranslatePair(new MyTranslatePair(token.Key, translation));
+                runtimeDictionary[token.Key] = translation;
+                localizationLinks.Add(new MyLocalizationLink(token.Key));
             }
 
-            NotifyAndRemoveDuplicates();
+            if (runtimeDictionary.Count == 0)
+            {
+                Debug.LogWarning("The localization dictionary does not contain any valid translation entries.");
+                return false;
+            }
 
-            _isSynced = true;
+            _dictionary = dictionary;
+            _runtimeDictionary = runtimeDictionary;
+            _runtimeLangCode = languageCode;
+            _localizationLinks = localizationLinks;
+            return true;
+        }
+
+        private static LanguageCode GetFallbackLanguageCode(IEnumerable<LanguageCode> availableLanguages)
+        {
+            var languages = availableLanguages.ToList();
+            var defaultLanguage = Settings.DefaultLanguageCode;
+            if (languages.Contains(defaultLanguage))
+                return defaultLanguage;
+
+            if (languages.Contains(LanguageCode.en))
+                return LanguageCode.en;
+
+            return languages.FirstOrDefault();
         }
 
         public void ApplyLangCodes(Dictionary<LanguageCode, string> languageNames)
@@ -227,13 +339,10 @@ namespace MLoc
                 return;
             }
 
-            foreach (var langCode in languageNames.Keys)
-            {
-                if (!_dictionaryLangCodes.Contains(langCode))
-                {
-                    _dictionaryLangCodes.Add(langCode);
-                }
-            }
+            _dictionaryLangCodes = languageNames.Keys
+                .Where(langCode => langCode != LanguageCode.xx)
+                .Distinct()
+                .ToList();
         }
 
         public void InitByDefault()
@@ -268,6 +377,16 @@ namespace MLoc
                 changed = true;
             }
 
+            var validLinks = _localizationLinks
+                .Where(link => link != null && !string.IsNullOrEmpty(link.LocalizedTag))
+                .Distinct()
+                .ToList();
+            if (validLinks.Count != _localizationLinks.Count)
+            {
+                _localizationLinks = validLinks;
+                changed = true;
+            }
+
             TryNotify();
 
             return;
@@ -281,6 +400,12 @@ namespace MLoc
 
         public bool TryGet(string key, out string result)
         {
+            if (string.IsNullOrEmpty(key))
+            {
+                result = null;
+                return false;
+            }
+
             if (Application.isPlaying)
             {
                 if (_runtimeDictionary != null && _runtimeDictionary.TryGetValue(key, out var value))
@@ -331,28 +456,26 @@ namespace MLoc
 
                 var val = ParseOperand(array2[0], args);
                 var val2 = ParseOperand(array2[1], args);
-                return string.Format(defaultFormat, value2(ToDouble(val), ToDouble(val2)).ToString(CultureInfo.InvariantCulture));
+                return string.Format(CultureInfo.InvariantCulture, defaultFormat, value2(ToDouble(val), ToDouble(val2)));
             });
 
             double ToDouble(object val)
             {
-                double result;
-                if (val is not int value)
-                {
-                    if (val is not double num)
-                        throw new InvalidCastException($"format {content}, invalid value: {val}");
+                if (val == null || val is bool)
+                    throw new InvalidCastException($"format {content}, invalid value: {val}");
 
-                    result = num;
-                }
-                else
+                try
                 {
-                    result = Convert.ToDouble(value);
+                    return Convert.ToDouble(val, CultureInfo.InvariantCulture);
                 }
-                return result;
+                catch (Exception exception) when (exception is FormatException || exception is InvalidCastException || exception is OverflowException)
+                {
+                    throw new InvalidCastException($"format {content}, invalid value: {val}", exception);
+                }
             }
         }
 
-        public static string Get(int key) => key.ToString();
+        public static string Get(int key) => Instance.GetLocalized(key.ToString(CultureInfo.InvariantCulture));
 
         public static string Get(string key) => Instance.GetLocalized(key);
 
@@ -382,12 +505,17 @@ namespace MLoc
         {
             double ToDouble(object val)
             {
-                return val switch
+                if (val == null || val is bool)
+                    throw new InvalidCastException($"format {content}, invalid value: {val}");
+
+                try
                 {
-                    int i => Convert.ToDouble(i),
-                    double d => d,
-                    _ => throw new InvalidCastException($"format {content}, invalid value: {val}")
-                };
+                    return Convert.ToDouble(val, CultureInfo.InvariantCulture);
+                }
+                catch (Exception exception) when (exception is FormatException || exception is InvalidCastException || exception is OverflowException)
+                {
+                    throw new InvalidCastException($"format {content}, invalid value: {val}", exception);
+                }
             }
 
             var builder = new StringBuilder(content);
@@ -411,7 +539,7 @@ namespace MLoc
 
                 var o1 = ParseOperand(parts[0], args);
                 var o2 = ParseOperand(parts[1], args);
-                return string.Format(returnFormat, operation(ToDouble(o1), ToDouble(o2)).ToString(CultureInfo.InvariantCulture));
+                return string.Format(CultureInfo.InvariantCulture, returnFormat, operation(ToDouble(o1), ToDouble(o2)));
             });
         }
 
@@ -425,10 +553,9 @@ namespace MLoc
                     var parserData = JsonUtility.FromJson<MyLocalization>(dataJson);
                     if (parserData != null)
                     {
-                        var cfg = CreateEmptyLocalization();
-                        cfg = parserData;
-                        cfg.SetLoaded();
-                        return cfg;
+                        parserData.ResolveCollisions();
+                        parserData.SetLoaded();
+                        return parserData;
                     }
                 }
             }
@@ -466,13 +593,14 @@ namespace MLoc
         public static Dictionary<string, Dictionary<string, string>> ParseJObject(JObject jObject)
         {
             var dict = new Dictionary<string, Dictionary<string, string>>();
+            if (jObject == null)
+                return dict;
+
             foreach (var (translationKey, value) in jObject)
             {
-                var jValue = (JObject)value;
-
-                if (jValue == null)
+                if (value is not JObject jValue)
                 {
-                    Debug.LogWarning($"Translation key '{translationKey}' has null value in the dictionary.");
+                    Debug.LogWarning($"Translation key '{translationKey}' does not contain a language object.");
                     continue;
                 }
 
@@ -481,7 +609,9 @@ namespace MLoc
                     if (!dict.ContainsKey(lang.Key))
                         dict[lang.Key] = new Dictionary<string, string>();
 
-                    dict[lang.Key][translationKey] = lang.Value.ToString();
+                    dict[lang.Key][translationKey] = lang.Value?.Type == JTokenType.Null
+                        ? string.Empty
+                        : lang.Value?.ToString() ?? string.Empty;
                 }
             }
 
@@ -491,23 +621,24 @@ namespace MLoc
         public static Dictionary<LanguageCode, string> ReadLanguageNamesInDictionary(JObject jObject)
         {
             Dictionary<LanguageCode, string> languageNames = new();
-            var token = jObject["language.name"];
-            if (token == null)
+            if (jObject?["language.name"] is not JObject languageNameObject)
             {
                 Debug.LogWarning("No language names found in dictionary.");
                 return languageNames;
             }
 
-            var dict = (IDictionary<string, JToken>)token;
-            var keys = new List<string>(dict.Keys);
+            var keys = languageNameObject.Properties().Select(property => property.Name).ToList();
             keys.Sort();
 
             foreach (var key in keys)
             {
-                if (!Enum.TryParse(key, out LanguageCode langCode))
+                if (!Settings.TryParseLanguageCode(key, out var langCode))
+                {
+                    Debug.LogWarning($"Unsupported language code <{key}> in language.name.");
                     continue;
+                }
 
-                var value = dict[key];
+                var value = languageNameObject[key];
                 if (value.Type == JTokenType.String)
                 {
                     languageNames[langCode] = value.ToString();

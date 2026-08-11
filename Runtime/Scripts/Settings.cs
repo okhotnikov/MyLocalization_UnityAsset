@@ -1,5 +1,6 @@
 namespace MLoc
 {
+    using System;
     using System.Collections.Generic;
     using System.IO;
     using System.Linq;
@@ -7,7 +8,7 @@ namespace MLoc
 
     public static class Settings
     {
-        public static readonly string EnglishCodeString = LanguageCode.en.ToString();
+        public const string EnglishCodeString = "en";
 
         public static LanguageCode DefaultLanguageCode => GetDefaultLanguage();
 
@@ -46,7 +47,7 @@ namespace MLoc
             { SystemLanguage.Greek,            LanguageCode.el },
             { SystemLanguage.Hebrew,           LanguageCode.he },
             { SystemLanguage.Hungarian,        LanguageCode.hu },
-            { SystemLanguage.Icelandic,        LanguageCode.iс },
+            { SystemLanguage.Icelandic,        LanguageCode.@is },
             { SystemLanguage.Indonesian,       LanguageCode.id },
             { SystemLanguage.Italian,          LanguageCode.it },
             { SystemLanguage.Japanese,         LanguageCode.ja },
@@ -75,8 +76,70 @@ namespace MLoc
 
         public static LanguageCode GetLanguageCode(SystemLanguage language)
         {
-            return SystemLanguageToCode.TryGetValue(language, out var code) ? code : DefaultLanguageCode;
+            if (!SystemLanguageToCode.TryGetValue(language, out var code) || code == LanguageCode.xx)
+                return LanguageCode.en;
+
+            return code;
         }
+
+        public static bool TryParseLanguageCode(string value, out LanguageCode code)
+        {
+            code = LanguageCode.xx;
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            switch (value.Trim().Replace('-', '_').ToLowerInvariant())
+            {
+                // Backward-compatible aliases used by older Google Sheets templates.
+                case "br":
+                case "pt_br":
+                    code = LanguageCode.pt;
+                    return true;
+                case "zhs":
+                case "zh_chs":
+                case "zh_cn":
+                    code = LanguageCode.zh_Hans;
+                    return true;
+                case "zht":
+                case "zh_cht":
+                case "zh_tw":
+                    code = LanguageCode.zh_Hant;
+                    return true;
+            }
+
+            return Enum.TryParse(value.Trim().Replace('-', '_'), true, out code) && code != LanguageCode.xx;
+        }
+
+        public static IEnumerable<string> GetDictionaryLanguageKeys(LanguageCode code)
+        {
+            yield return GetLanguageCodeString(code);
+
+            switch (code)
+            {
+                case LanguageCode.pt:
+                    yield return "br";
+                    yield return "pt-BR";
+                    yield return "pt_BR";
+                    break;
+                case LanguageCode.zh_Hans:
+                    yield return "zhs";
+                    yield return "zh-CHS";
+                    yield return "zh_CHS";
+                    yield return "zh-CN";
+                    yield return "zh_CN";
+                    break;
+                case LanguageCode.zh_Hant:
+                    yield return "zht";
+                    yield return "zh-CHT";
+                    yield return "zh_CHT";
+                    yield return "zh-TW";
+                    yield return "zh_TW";
+                    break;
+            }
+        }
+
+        public static string GetLanguageCodeString(LanguageCode code) =>
+            code == LanguageCode.@is ? "is" : code.ToString();
 
         public static SystemLanguage GetSystemLanguage(LanguageCode code)
         {
@@ -92,7 +155,7 @@ namespace MLoc
             return LanguageCode.en;
 #else
             var lang = Application.systemLanguage;
-            if (!SystemLanguageToCode.TryGetValue(lang, out var code))
+            if (!SystemLanguageToCode.TryGetValue(lang, out var code) || code == LanguageCode.xx)
                 code = LanguageCode.en;
 
             return code;

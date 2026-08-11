@@ -77,8 +77,13 @@ namespace MLoc
 
         public LanguageCode ActiveDictionaryLangCode
         {
-            get => ActiveDictionary?.LangCode ?? LanguageCode.xx;
-        //     set => ActiveDictionaryIndex = _dictionaryLangCodes.FindIndex(p => p == value);
+            get
+            {
+                if (Application.isPlaying && _runtimeLangCode != LanguageCode.xx)
+                    return _runtimeLangCode;
+
+                return ActiveDictionary?.LangCode ?? LanguageCode.xx;
+            }
         }
 
         public MyLocalizationDictionary ActiveDictionary => _dictionary;
@@ -105,7 +110,7 @@ namespace MLoc
 
         public IEnumerable<LanguageCode> DictionaryLangCodes => _dictionaryLangCodes ?? new List<LanguageCode>();
 
-        public IEnumerable<string> DictionaryNames => _dictionaryLangCodes == null ? new List<string>() : _dictionaryLangCodes.Select(p => p.ToString());
+        public IEnumerable<string> DictionaryNames => _dictionaryLangCodes == null ? new List<string>() : _dictionaryLangCodes.Select(Settings.GetLanguageCodeString);
 
         public IEnumerable<string> DictionarySystemNames => _dictionaryLangCodes == null ? new List<string>() : _dictionaryLangCodes.Select(p => Settings.GetSystemLanguage(p).ToString());
 

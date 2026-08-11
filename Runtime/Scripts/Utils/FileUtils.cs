@@ -19,14 +19,13 @@ namespace MLoc.Utils
 
         public static byte[] LoadResourceAsBytes(string resourceFileName, string filePath)
         {
-            byte[] dictionaryBytes;
 #if UNITY_EDITOR
             if (Application.isPlaying)
-                dictionaryBytes = Resources.Load<TextAsset>(resourceFileName)?.bytes;
+                return LoadResourceBytes(resourceFileName);
 
-            dictionaryBytes = File.Exists(filePath) ? File.ReadAllBytes(filePath) : null;
+            var dictionaryBytes = File.Exists(filePath) ? File.ReadAllBytes(filePath) : null;
 #else
-            dictionaryBytes = Resources.Load<TextAsset>(resourceFileName)?.bytes;
+            var dictionaryBytes = Resources.Load<TextAsset>(resourceFileName)?.bytes;
 #endif
 
             if (dictionaryBytes != null)
@@ -34,6 +33,15 @@ namespace MLoc.Utils
 
             Debug.LogWarning($"{resourceFileName} not found or empty.");
             return null;
+        }
+
+        private static byte[] LoadResourceBytes(string resourceFileName)
+        {
+            var bytes = Resources.Load<TextAsset>(resourceFileName)?.bytes;
+            if (bytes == null)
+                Debug.LogWarning($"{resourceFileName} not found or empty.");
+
+            return bytes;
         }
 
         public static void EnsureDirectoryExists(string filePath)

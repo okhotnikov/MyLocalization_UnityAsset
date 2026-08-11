@@ -1,5 +1,7 @@
 namespace MLoc.Data
 {
+    using System;
+    using System.Collections.Generic;
     using System.Linq;
 
     public partial class MyLocalizationDictionary
@@ -24,7 +26,13 @@ namespace MLoc.Data
 
         public void SortLocalizationTags()
         {
+            if (_translatePairs == null)
+                _translatePairs = new List<MyTranslatePair>();
 
+            _translatePairs = _translatePairs
+                .Where(pair => pair != null)
+                .OrderBy(pair => pair.LocalizedTag, StringComparer.Ordinal)
+                .ToList();
         }
     }
 }

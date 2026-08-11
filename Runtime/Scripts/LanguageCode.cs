@@ -21,7 +21,9 @@ namespace MLoc
         el, // Greek
         he, // Hebrew
         hu, // Hungarian
-        iс, // Icelandic
+        @is, // Icelandic
+        [System.Obsolete("Use LanguageCode.@is. The old identifier contains a Cyrillic character.")]
+        iс = @is,
         id, // Indonesian
         it, // Italian
         ja, // Japanese

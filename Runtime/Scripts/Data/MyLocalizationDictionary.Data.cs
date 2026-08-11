@@ -12,7 +12,7 @@ namespace MLoc.Data
         [SerializeField] private List<MyTranslatePair> _translatePairs = new ();
 
         public LanguageCode LangCode => _langCode;
-        public string LangCodeName => _langCode.ToString();
+        public string LangCodeName => Settings.GetLanguageCodeString(_langCode);
 
         public IReadOnlyList<MyTranslatePair> TranslatePairs => _translatePairs;
 
