@@ -478,6 +478,9 @@ namespace MLoc.Editor
                 var completeness = _allLocalizationKeys.Count == 0
                     ? 100f
                     : 100f * filledCount / _allLocalizationKeys.Count;
+                var displayedCompleteness = missingCount == 0
+                    ? 100f
+                    : Mathf.Min(completeness, 99.99f);
                 totalMissingTranslations += missingCount;
 
                 var progressBar = new ProgressBar
@@ -485,7 +488,7 @@ namespace MLoc.Editor
                     lowValue = 0,
                     highValue = 100,
                     value = completeness,
-                    title = $"{Settings.GetLanguageCodeString(language)}  {completeness:0.#}%  ({missingCount} missing)"
+                    title = $"{Settings.GetLanguageCodeString(language)}  {displayedCompleteness:0.##}%  ({missingCount} missing)"
                 };
                 progressBar.tooltip = $"{filledCount} of {_allLocalizationKeys.Count} localization keys contain a value.";
                 progressBar.style.minWidth = 230;
@@ -501,9 +504,16 @@ namespace MLoc.Editor
                 .Where(language => !Settings.TryParseLanguageCode(language, out _))
                 .ToList();
             var issueCount = totalMissingTranslations + brokenReferences.Count + unsupportedLanguages.Count;
+            var validationRow = new VisualElement();
+            validationRow.style.flexDirection = FlexDirection.Row;
+            validationRow.style.flexWrap = Wrap.Wrap;
+            validationRow.style.alignItems = Align.Center;
+            overview.Add(validationRow);
+
             var validation = new Label(issueCount == 0
                 ? "✓ Validation passed — no missing translations or broken references."
                 : $"⚠ Validation: {totalMissingTranslations} missing translations  •  {brokenReferences.Count} broken references  •  {unsupportedLanguages.Count} unsupported language columns");
+            validation.style.flexGrow = 1;
             validation.style.marginTop = 4;
             validation.style.paddingTop = 5;
             validation.style.paddingRight = 7;
@@ -514,7 +524,42 @@ namespace MLoc.Editor
                 ? new Color(0.45f, 0.85f, 0.5f)
                 : new Color(1f, 0.7f, 0.3f);
             validation.tooltip = BuildValidationTooltip(brokenReferences, unsupportedLanguages);
-            overview.Add(validation);
+            validationRow.Add(validation);
+
+            if (totalMissingTranslations > 0)
+            {
+                var showMissingButton = new Button(ShowMissingTranslations)
+                {
+                    text = $"Show missing ({totalMissingTranslations})",
+                    tooltip = "Clear the search, enable the missing-translations filter, and open the first affected language."
+                };
+                showMissingButton.style.marginTop = 4;
+                showMissingButton.style.marginLeft = 8;
+                validationRow.Add(showMissingButton);
+            }
+        }
+
+        private void ShowMissingTranslations()
+        {
+            if (_dictionarySearchField == null || _missingTranslationsOnlyToggle == null)
+                return;
+
+            _dictionarySearchField.SetValueWithoutNotify(string.Empty);
+            _missingTranslationsOnlyToggle.SetValueWithoutNotify(true);
+            ApplyDictionaryFilters();
+
+            var firstAffectedLanguage = MyLocalization.Instance.DictionaryLangCodes.FirstOrDefault(language =>
+            {
+                _editorDictionariesDataCache.TryGetValue(language, out var dictionary);
+                return dictionary == null || _allLocalizationKeys.Any(key =>
+                    !dictionary.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value));
+            });
+            var affectedTab = rootVisualElement.Query<Tab>($"tab_{firstAffectedLanguage}").First();
+            var tabView = rootVisualElement.Query<TabView>(_uiName_dictionaryTabsContainer).First();
+            if (affectedTab != null && tabView != null)
+                tabView.activeTab = affectedTab;
+
+            ShowNotification(new GUIContent("Showing missing translations."));
         }
 
         private static string BuildValidationTooltip(
