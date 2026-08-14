@@ -1,5 +1,7 @@
 namespace MLoc.Editor
 {
+    using System;
+    using System.Linq;
     using MLoc.Data;
     using UnityEditor;
     using UnityEngine;
@@ -13,18 +15,22 @@ namespace MLoc.Editor
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
         {
             var root = _mainTargetDataPropertyDrawerAsset.Instantiate();
+            var mainContainer = root.Query<VisualElement>("mainContainerView").First();
+            mainContainer?.AddToClassList(EditorGUIUtility.isProSkin ? "ml-theme--dark" : "ml-theme--light");
 
             var dropdownTags = root.Query<CustomDropDown>("selectTagCustomDropdown").First();
+            var selectionState = root.Query<Label>("selectionStateLabel").First();
+            var resetButton = root.Query<Button>("resetTagButton").First();
+            var tagProperty = property.FindPropertyRelative("_tagGuid");
 
             var myLoc = MyLocalization.Instance;
-            if (myLoc != null)
+            if (myLoc?.ActiveDictionary != null)
             {
-                foreach (var cGuid in myLoc.ActiveDictionary.TranslatePairs)
+                foreach (var pair in myLoc.ActiveDictionary.TranslatePairs
+                             .Where(pair => pair != null && !string.IsNullOrWhiteSpace(pair.LocalizedTag))
+                             .OrderBy(pair => pair.LocalizedTag, StringComparer.Ordinal))
                 {
-                    var localizedTag = cGuid.LocalizedTag;
-                    var localizedText = cGuid.LocalizedText;
-
-                    dropdownTags.AddItem(localizedTag, localizedText);
+                    dropdownTags.AddItem(pair.LocalizedTag, pair.LocalizedText);
                 }
             }
 
@@ -33,14 +39,52 @@ namespace MLoc.Editor
                 if (!chEvent.target.Equals(chEvent.currentTarget))
                     return;
 
-                property.FindPropertyRelative("_tagGuid").stringValue = chEvent.newValue;
+                tagProperty.stringValue = chEvent.newValue;
                 property.serializedObject.ApplyModifiedProperties();
+                UpdateSelectionState(selectionState, resetButton, dropdownTags, chEvent.newValue);
             });
 
-            var selectedTag = property.FindPropertyRelative("_tagGuid").stringValue;
-            dropdownTags.SetValue(selectedTag);
+            resetButton.clicked += () =>
+            {
+                tagProperty.stringValue = string.Empty;
+                property.serializedObject.ApplyModifiedProperties();
+                dropdownTags.ResetSelection();
+                UpdateSelectionState(selectionState, resetButton, dropdownTags, string.Empty);
+            };
+
+            UpdateSelectionState(selectionState, resetButton, dropdownTags, tagProperty.stringValue);
 
             return root;
+        }
+
+        private static void UpdateSelectionState(
+            Label selectionState,
+            Button resetButton,
+            CustomDropDown dropdown,
+            string selectedTag)
+        {
+            selectionState.RemoveFromClassList("ml-selection-state--success");
+            selectionState.RemoveFromClassList("ml-selection-state--warning");
+
+            if (string.IsNullOrWhiteSpace(selectedTag))
+            {
+                selectionState.text = "NOT SELECTED";
+                resetButton.SetEnabled(false);
+                dropdown.ResetSelection();
+                return;
+            }
+
+            resetButton.SetEnabled(true);
+            if (dropdown.SetValue(selectedTag))
+            {
+                selectionState.text = "CONNECTED";
+                selectionState.AddToClassList("ml-selection-state--success");
+                return;
+            }
+
+            dropdown.ShowUnavailableValue(selectedTag);
+            selectionState.text = "KEY NOT FOUND";
+            selectionState.AddToClassList("ml-selection-state--warning");
         }
     }
 }

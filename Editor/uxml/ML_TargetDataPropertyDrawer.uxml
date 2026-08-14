@@ -1,16 +1,20 @@
 <engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
+    <Style src="project://database/Packages/com.eokhotnikov.mylocalization/Editor/uss/mylocalization-editor.uss?fileID=7433441132597879392&amp;guid=b1e3f6a9d5c44b7f8a0e2c6d9f134a72&amp;type=3#mylocalization-editor" />
     <Style src="project://database/Packages/com.eokhotnikov.mylocalization/Editor/uss/custom-dropdown.uss?fileID=7433441132597879392&amp;guid=d0a954cce0b3240b2a7be9b6e1311064&amp;type=3#custom-dropdown" />
-    <engine:VisualElement name="mainContainerView" style="flex-grow: 0;">
-        <engine:VisualElement name="settingsViewContainer" style="flex-grow: 0; align-self: auto; justify-content: flex-start; align-items: stretch; flex-direction: row; margin-top: 5px;">
-            <engine:VisualElement style="flex-grow: 1; justify-content: space-evenly; flex-basis: auto;">
-                <engine:Label text="Only preselected localization" />
+    <engine:VisualElement name="mainContainerView" class="ml-selector-card">
+        <engine:VisualElement class="ml-selector-heading">
+            <engine:VisualElement class="ml-selector-heading__copy">
+                <engine:Label text="Localization key" class="ml-selector-title" />
+                <engine:Label text="Search by key or by its value in the active dictionary." class="ml-selector-subtitle" />
             </engine:VisualElement>
-            <engine:VisualElement style="flex-grow: 1; justify-content: space-evenly;">
-                <engine:Toggle name="ignoreAlphaChannelToggle" style="justify-content: flex-start; flex-shrink: 1;" />
-            </engine:VisualElement>
+            <engine:Label text="NOT SELECTED" name="selectionStateLabel" class="ml-selection-state" />
         </engine:VisualElement>
-        <engine:VisualElement name="tagSelectorViewContainer" style="flex-grow: 1;">
-            <MLoc.Editor.CustomDropDown header-text="Tag:" name="selectTagCustomDropdown" focusable="false" />
+
+        <MLoc.Editor.CustomDropDown header-text="Selected key" name="selectTagCustomDropdown" focusable="true" />
+
+        <engine:VisualElement class="ml-selector-footer">
+            <engine:Label text="Changing the key immediately refreshes the TextMeshPro preview." class="ml-selector-help" />
+            <engine:Button text="Clear selection" name="resetTagButton" tooltip="Remove the localization key from this component." class="ml-selector-clear-button" />
         </engine:VisualElement>
     </engine:VisualElement>
 </engine:UXML>

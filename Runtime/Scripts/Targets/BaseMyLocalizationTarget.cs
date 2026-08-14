@@ -14,15 +14,14 @@ namespace MLoc.Targets
         protected virtual void OnValidate()
         {
 #if UNITY_EDITOR
-            TryUpdateLocalization(out _);
-            SetDirty();
+            RefreshLocalization();
 #endif
         }
 
         protected virtual void Start()
         {
 #if UNITY_EDITOR
-            TryUpdateLocalization(out _);
+            RefreshLocalization();
 #endif
         }
 
@@ -56,9 +55,7 @@ namespace MLoc.Targets
             if (this == null || !isActiveAndEnabled)
                 return;
 
-            TryUpdateLocalization(out _);
-            SetDirty();
-            RecordPrefabInstancePropertyModifications();
+            RefreshLocalization();
 
             DisableInternal();
             _subscribedLocalization = MyLocalization.Instance;
@@ -78,7 +75,18 @@ namespace MLoc.Targets
 
         protected virtual void UpdateLocalization(MyLocalizationDictionary dictionary)
         {
-            TryUpdateLocalization(out _);
+            RefreshLocalization();
+        }
+
+        public bool RefreshLocalization()
+        {
+            var updated = TryUpdateLocalization(out _);
+            if (!updated)
+                return false;
+
+            SetDirty();
+            RecordPrefabInstancePropertyModifications();
+            return true;
         }
 
         protected virtual bool TryUpdateLocalization(out string newLocalizedText)

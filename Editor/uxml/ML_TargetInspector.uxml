@@ -1,13 +1,38 @@
 <engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
-    <engine:VisualElement name="headerViewContainer" style="flex-grow: 0; margin-left: 10px; margin-top: 10px; margin-right: 10px; margin-bottom: 10px; flex-direction: row; justify-content: space-between;">
-        <engine:VisualElement name="LeftVisualContainer" style="flex-grow: 0; align-self: auto; align-items: flex-start; justify-content: center;">
-            <engine:Label text="TextMeshPro - MyLocalizationTarget" name="headerSubname" enable-rich-text="false" style="font-size: 14px; -unity-font-style: bold; -unity-text-align: middle-left; color: rgb(166, 166, 166); align-items: flex-start;" />
+    <Style src="project://database/Packages/com.eokhotnikov.mylocalization/Editor/uss/mylocalization-editor.uss?fileID=7433441132597879392&amp;guid=b1e3f6a9d5c44b7f8a0e2c6d9f134a72&amp;type=3#mylocalization-editor" />
+    <engine:VisualElement name="targetInspectorRoot" class="ml-target-inspector">
+        <engine:VisualElement name="headerViewContainer" class="ml-inspector-hero">
+            <engine:VisualElement class="ml-inspector-hero__copy">
+                <engine:Label text="MYLOCALIZATION COMPONENT" class="ml-eyebrow" />
+                <engine:Label text="TextMeshPro Target" name="headerSubname" enable-rich-text="false" class="ml-inspector-title" />
+                <engine:Label text="Keeps this text synchronized with the active localization dictionary." class="ml-inspector-subtitle" />
+            </engine:VisualElement>
+            <engine:Label text="DICTIONARY" name="activeDictionaryLabel" class="ml-inspector-dictionary-chip" />
         </engine:VisualElement>
-        <engine:VisualElement name="rightVisualContainer" style="flex-grow: 0; align-items: stretch;">
-            <engine:Label text="MyLocalization" name="header" style="font-size: 18px; -unity-font-style: bold; -unity-text-align: middle-right;" />
-            <engine:Label text="Label" name="activeDictionaryLabel" />
+
+        <engine:VisualElement class="ml-inspector-card">
+            <engine:VisualElement class="ml-inspector-card__heading">
+                <engine:VisualElement class="ml-inspector-card__copy">
+                    <engine:Label text="Text target" class="ml-inspector-card__title" />
+                    <engine:Label text="The TextMeshPro component that receives localized content." class="ml-inspector-card__subtitle" />
+                </engine:VisualElement>
+                <engine:Label text="TARGET" name="targetStatusLabel" class="ml-inspector-status-chip" />
+            </engine:VisualElement>
+            <engine:VisualElement name="targetViewContainer" class="ml-inspector-field-container" />
+        </engine:VisualElement>
+
+        <engine:VisualElement class="ml-inspector-card">
+            <engine:VisualElement class="ml-inspector-card__heading">
+                <engine:VisualElement class="ml-inspector-card__copy">
+                    <engine:Label text="Localization entry" class="ml-inspector-card__title" />
+                    <engine:Label text="Select the key whose value should be shown by this component." class="ml-inspector-card__subtitle" />
+                </engine:VisualElement>
+            </engine:VisualElement>
+            <engine:VisualElement name="dataViewContainer" class="ml-inspector-data-container" />
+        </engine:VisualElement>
+
+        <engine:VisualElement class="ml-inspector-note">
+            <engine:Label text="Preview is updated in Edit Mode and automatically follows dictionary or language changes." class="ml-inspector-note__text" />
         </engine:VisualElement>
     </engine:VisualElement>
-    <engine:VisualElement name="targetViewContainer" style="flex-grow: 0; margin-top: 5px;" />
-    <engine:VisualElement name="dataViewContainer" style="flex-grow: 0; margin-top: 5px;" />
 </engine:UXML>

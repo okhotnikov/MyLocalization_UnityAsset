@@ -1,5 +1,8 @@
 # Changelog
 
+- fix(Editor): Refresh selected localization target Inspectors after dictionary imports
+- feat(Editor): Align the TextMeshPro target Inspector and key selector with the localization workspace
+- fix(Editor): Keep target Inspector state safe and current when dictionaries or languages change
 - feat(Editor): Refresh the localization workspace with a cohesive, production-ready visual design
 - fix(Editor): Make missing translations discoverable from the validation dashboard
 - feat(Editor): Add import preview, validation dashboard, completeness and dictionary filters
