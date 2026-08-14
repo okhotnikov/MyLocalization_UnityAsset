@@ -10,6 +10,11 @@ namespace MLoc.Services
 
     public class GoogleSheetParser
     {
+        private readonly HashSet<string> _duplicateKeys = new();
+
+        public IReadOnlyCollection<string> DuplicateKeys => _duplicateKeys;
+        public int SkippedRowCount { get; private set; }
+
         public void ParseAndSave(List<List<object>> value)
         {
             TryParseAndSave(value);
@@ -17,13 +22,8 @@ namespace MLoc.Services
 
         public bool TryParseAndSave(List<List<object>> value, Action<float, string> reportProgress = null)
         {
-            reportProgress?.Invoke(0f, "Validating downloaded data...");
-            var normalizedData = NormalizeSheetData(value, reportProgress);
-            if (normalizedData.Count == 0)
-            {
-                Debug.LogError("<b>Google Sheets:</b> Downloaded sheet contains no localization rows. Existing dictionary was not overwritten.");
+            if (!TryParse(value, out var normalizedData, reportProgress))
                 return false;
-            }
 
             reportProgress?.Invoke(0.85f, $"Saving {normalizedData.Count} localization entries...");
             SaveLocalization(normalizedData);
@@ -31,11 +31,27 @@ namespace MLoc.Services
             return true;
         }
 
+        public bool TryParse(
+            List<List<object>> value,
+            out Dictionary<string, Dictionary<string, string>> normalizedData,
+            Action<float, string> reportProgress = null)
+        {
+            reportProgress?.Invoke(0f, "Validating downloaded data...");
+            normalizedData = NormalizeSheetData(value, reportProgress);
+            if (normalizedData.Count != 0)
+                return true;
+
+            Debug.LogError("<b>Google Sheets:</b> Downloaded sheet contains no localization rows. Existing dictionary was not overwritten.");
+            return false;
+        }
+
         private Dictionary<string, Dictionary<string, string>> NormalizeSheetData(
             List<List<object>> sheetData,
             Action<float, string> reportProgress)
         {
             var result = new Dictionary<string, Dictionary<string, string>>();
+            _duplicateKeys.Clear();
+            SkippedRowCount = 0;
 
             if (sheetData == null || sheetData.Count < 2)
             {
@@ -46,6 +62,12 @@ namespace MLoc.Services
             // First row only for service lang name
             // Second row is keys
             var headers = sheetData[1];
+            if (headers == null || headers.Count < 2)
+            {
+                Debug.LogError("<b>Google Sheets:</b> Header row must contain a localization key column and at least one language column.");
+                return result;
+            }
+
             var totalRows = sheetData.Count - 2;
             for (var i = 2; i < sheetData.Count; i++)
             {
@@ -57,7 +79,11 @@ namespace MLoc.Services
                 }
 
                 var row = sheetData[i];
-                if (row.Count == 0) continue;
+                if (row.Count == 0)
+                {
+                    SkippedRowCount++;
+                    continue;
+                }
 
                 var rowDict = new Dictionary<string, string>();
 
@@ -72,12 +98,16 @@ namespace MLoc.Services
                 var id = row[0]?.ToString();
                 if (string.IsNullOrWhiteSpace(id))
                 {
+                    SkippedRowCount++;
                     Debug.LogWarning($"<b>Google Sheets:</b> Row {i + 1} has no localization key and was skipped.");
                     continue;
                 }
 
                 if (result.ContainsKey(id))
+                {
+                    _duplicateKeys.Add(id);
                     Debug.LogWarning($"<b>Google Sheets:</b> Duplicate localization key <{id}>. The last row wins.");
+                }
 
                 result[id] = rowDict;
             }
@@ -85,8 +115,11 @@ namespace MLoc.Services
             return result;
         }
 
-        private void SaveLocalization(Dictionary<string, Dictionary<string, string>> data)
+        public void SaveLocalization(Dictionary<string, Dictionary<string, string>> data)
         {
+            if (data == null || data.Count == 0)
+                throw new ArgumentException("Localization data must contain at least one entry.", nameof(data));
+
             try
             {
                 var json = JsonConvert.SerializeObject(data, Formatting.Indented);

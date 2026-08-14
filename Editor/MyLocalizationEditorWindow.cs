@@ -2,9 +2,12 @@ namespace MLoc.Editor
 {
     using System;
     using System.Collections.Generic;
+    using System.IO;
     using System.Linq;
+    using System.Text;
     using MLoc.Editor.Data;
     using MLoc.Services;
+    using Newtonsoft.Json.Linq;
     using UnityEditor;
     using UnityEngine;
     using UnityEngine.UIElements;
@@ -14,10 +17,12 @@ namespace MLoc.Editor
         private const string GoogleSheetsImportProgressTitle = "Importing localization";
 
         private readonly string _uiName_settingsViewContainer = "settingsViewContainer";
+        private readonly string _uiName_dictionariesViewContainer = "dictionariesViewContainer";
         private readonly string _uiName_dictionaryTabsContainer = "dictionaryTabsContainer";
         private readonly string _uiName_dropdownDictionarySelector = "dropdownActiveDictionary";
         private readonly string _uiName_externalSettingsFoldout = "externalSettingsFoldout";
         private readonly string _uiName_externalSettingsFoldoutView = "externalSettingsFoldoutView";
+        private readonly string _uiName_localizationOverviewContainer = "localizationOverviewContainer";
 
         [SerializeField] VisualTreeAsset _mainViewContainerAsset;
         [SerializeField] VisualTreeAsset _settingsContainerAsset;
@@ -33,6 +38,11 @@ namespace MLoc.Editor
 
         private Dictionary<string, MyLocalizationDictionaryEditorData> _editorDictionariesData = new ();
         private Dictionary<LanguageCode, Dictionary<string, string>> _editorDictionariesDataCache = new ();
+        private List<string> _allLocalizationKeys = new ();
+
+        private TextField _dictionarySearchField;
+        private Toggle _missingTranslationsOnlyToggle;
+        private Label _filterResultsLabel;
 
         private bool _logsEnabled;
         private Vector2 _previousSize;
@@ -94,13 +104,24 @@ namespace MLoc.Editor
                     cachedDictionary[pair.Key] = pair.Value;
             }
 
+            _allLocalizationKeys = _editorDictionariesDataCache.Values
+                .SelectMany(dictionary => dictionary.Keys)
+                .Distinct()
+                .ToList();
+
             CreateSettingsGUI(localization, mainContainer);
             UpdateDictionarySelector(localization);
+            CreateLocalizationOverviewGUI(localization, dictionaryJObject, mainContainer);
+            CreateDictionaryToolbarGUI(mainContainer);
             CreateDictionaryTabsGUI(localization, mainContainer);
+            ApplyDictionaryFilters();
         }
 
         private void CreateShortSettingsGUI(MyLocalization localization, TemplateContainer panel)
         {
+            panel.Query<VisualElement>(_uiName_localizationOverviewContainer).First().style.display = DisplayStyle.None;
+            panel.Query<VisualElement>(_uiName_dictionariesViewContainer).First().style.display = DisplayStyle.None;
+
             _settingsPanel = _shortSettingsContainerAsset.Instantiate();
             var settingsContainer = panel.Query<VisualElement>(_uiName_settingsViewContainer).First();
             settingsContainer.Add(_settingsPanel);
@@ -199,11 +220,35 @@ namespace MLoc.Editor
                     ReportImportProgress(Mathf.Lerp(0.12f, 0.62f, progress), description));
 
                 var parser = new GoogleSheetParser();
-                var saved = parser.TryParseAndSave(output, (progress, description) =>
-                    ReportImportProgress(Mathf.Lerp(0.62f, 0.88f, progress), description));
-                if (!saved)
+                var parsed = parser.TryParse(output, out var importedData, (progress, description) =>
+                    ReportImportProgress(Mathf.Lerp(0.62f, 0.78f, progress), description));
+                if (!parsed)
                     throw new InvalidOperationException("The worksheet contains no valid localization rows. The existing dictionary was not changed.");
 
+                ReportImportProgress(0.8f, "Building import preview...");
+                var currentData = ConvertToLocalizationData(MyLocalization.LoadDictionaryJson());
+                var preview = BuildImportPreview(currentData, importedData, parser, out var hasChanges);
+                EditorUtility.ClearProgressBar();
+
+                if (!hasChanges)
+                {
+                    EditorUtility.DisplayDialog("Localization is up to date", preview, "OK");
+                    ShowNotification(new GUIContent("No localization changes found."));
+                    return;
+                }
+
+                if (!EditorUtility.DisplayDialog(
+                        "Google Sheets import preview",
+                        $"{preview}\n\nImporting will replace the local dictionary. Continue?",
+                        "Import",
+                        "Cancel"))
+                {
+                    ShowNotification(new GUIContent("Localization import canceled."));
+                    return;
+                }
+
+                ReportImportProgress(0.84f, $"Saving {importedData.Count} localization entries...");
+                parser.SaveLocalization(importedData);
                 ReportImportProgress(0.9f, "Reloading localization data...");
                 MyLocalization.Instance.ForceReload();
 
@@ -244,6 +289,286 @@ namespace MLoc.Editor
                 Mathf.Clamp01(progress));
         }
 
+        private static Dictionary<string, Dictionary<string, string>> ConvertToLocalizationData(JObject dictionaryJObject)
+        {
+            var result = new Dictionary<string, Dictionary<string, string>>();
+            if (dictionaryJObject == null)
+                return result;
+
+            foreach (var property in dictionaryJObject.Properties())
+            {
+                if (property.Value is not JObject translations)
+                    continue;
+
+                result[property.Name] = translations.Properties().ToDictionary(
+                    translation => translation.Name,
+                    translation => translation.Value?.Type == JTokenType.Null
+                        ? string.Empty
+                        : translation.Value?.ToString() ?? string.Empty);
+            }
+
+            return result;
+        }
+
+        private static string BuildImportPreview(
+            Dictionary<string, Dictionary<string, string>> currentData,
+            Dictionary<string, Dictionary<string, string>> importedData,
+            GoogleSheetParser parser,
+            out bool hasChanges)
+        {
+            var addedKeys = importedData.Keys.Except(currentData.Keys).OrderBy(key => key).ToList();
+            var removedKeys = currentData.Keys.Except(importedData.Keys).OrderBy(key => key).ToList();
+            var changedKeys = importedData.Keys
+                .Intersect(currentData.Keys)
+                .Where(key => !TranslationValuesEqual(currentData[key], importedData[key]))
+                .OrderBy(key => key)
+                .ToList();
+
+            hasChanges = addedKeys.Count > 0 || removedKeys.Count > 0 || changedKeys.Count > 0;
+
+            var currentLanguages = GetLanguageColumns(currentData);
+            var importedLanguages = GetLanguageColumns(importedData);
+            var supportedImportedLanguages = importedLanguages
+                .Where(language => Settings.TryParseLanguageCode(language, out _))
+                .ToList();
+            var unsupportedLanguages = importedLanguages
+                .Where(language => !Settings.TryParseLanguageCode(language, out _))
+                .ToList();
+            var missingTranslations = importedData.Sum(entry => supportedImportedLanguages.Count(language =>
+                !entry.Value.TryGetValue(language, out var value) || string.IsNullOrWhiteSpace(value)));
+            var brokenReferences = FindBrokenReferences(importedData);
+
+            var builder = new StringBuilder();
+            builder.AppendLine($"Current: {currentData.Count} keys, {currentLanguages.Count} language columns");
+            builder.AppendLine($"Incoming: {importedData.Count} keys, {importedLanguages.Count} language columns");
+            builder.AppendLine();
+            builder.AppendLine($"Added: {addedKeys.Count}");
+            builder.AppendLine($"Changed: {changedKeys.Count}");
+            builder.AppendLine($"Removed: {removedKeys.Count}");
+
+            AppendKeySample(builder, "Added", addedKeys);
+            AppendKeySample(builder, "Changed", changedKeys);
+            AppendKeySample(builder, "Removed", removedKeys);
+
+            builder.AppendLine();
+            builder.AppendLine("Validation:");
+            builder.AppendLine($"Missing translation cells: {missingTranslations}");
+            builder.AppendLine($"Duplicate keys: {parser.DuplicateKeys.Count}");
+            builder.AppendLine($"Skipped empty rows: {parser.SkippedRowCount}");
+            builder.AppendLine($"Broken references: {brokenReferences.Count}");
+            builder.AppendLine($"Unsupported language columns: {unsupportedLanguages.Count}");
+
+            if (brokenReferences.Count > 0)
+                builder.AppendLine($"Broken: {string.Join(", ", brokenReferences.Take(5))}");
+            if (unsupportedLanguages.Count > 0)
+                builder.AppendLine($"Unsupported: {string.Join(", ", unsupportedLanguages.Take(5))}");
+
+            return builder.ToString().TrimEnd();
+        }
+
+        private static bool TranslationValuesEqual(
+            Dictionary<string, string> first,
+            Dictionary<string, string> second)
+        {
+            return first.Keys.Union(second.Keys).All(language =>
+            {
+                first.TryGetValue(language, out var firstValue);
+                second.TryGetValue(language, out var secondValue);
+                return string.Equals(firstValue ?? string.Empty, secondValue ?? string.Empty, StringComparison.Ordinal);
+            });
+        }
+
+        private static List<string> GetLanguageColumns(Dictionary<string, Dictionary<string, string>> data)
+        {
+            return data.Values
+                .SelectMany(translations => translations.Keys)
+                .Where(language => !string.IsNullOrWhiteSpace(language))
+                .Distinct()
+                .OrderBy(language => language, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        private static List<string> FindBrokenReferences(Dictionary<string, Dictionary<string, string>> data)
+        {
+            var keys = new HashSet<string>(data.Keys);
+            var brokenReferences = new List<string>();
+            var englishKeys = Settings.GetDictionaryLanguageKeys(LanguageCode.en).ToList();
+
+            foreach (var entry in data)
+            {
+                var referenceValue = englishKeys
+                    .Select(language => entry.Value.TryGetValue(language, out var value) ? value : null)
+                    .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+                if (string.IsNullOrWhiteSpace(referenceValue) ||
+                    !referenceValue.StartsWith("$", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var target = referenceValue.Substring(1);
+                if (!keys.Contains(target))
+                    brokenReferences.Add($"{entry.Key} -> {target}");
+            }
+
+            return brokenReferences
+                .Distinct()
+                .OrderBy(reference => reference, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        private static void AppendKeySample(StringBuilder builder, string label, List<string> keys)
+        {
+            if (keys.Count == 0)
+                return;
+
+            var suffix = keys.Count > 5 ? ", ..." : string.Empty;
+            builder.AppendLine($"{label} sample: {string.Join(", ", keys.Take(5))}{suffix}");
+        }
+
+        private void CreateLocalizationOverviewGUI(
+            MyLocalization localization,
+            JObject dictionaryJObject,
+            TemplateContainer container)
+        {
+            var overview = container.Query<VisualElement>(_uiName_localizationOverviewContainer).First();
+            overview.Clear();
+            overview.style.paddingTop = 8;
+            overview.style.paddingRight = 10;
+            overview.style.paddingBottom = 8;
+            overview.style.paddingLeft = 10;
+            overview.style.borderTopWidth = 1;
+            overview.style.borderRightWidth = 1;
+            overview.style.borderBottomWidth = 1;
+            overview.style.borderLeftWidth = 1;
+            overview.style.borderTopColor = new Color(0.25f, 0.25f, 0.25f);
+            overview.style.borderRightColor = new Color(0.25f, 0.25f, 0.25f);
+            overview.style.borderBottomColor = new Color(0.25f, 0.25f, 0.25f);
+            overview.style.borderLeftColor = new Color(0.25f, 0.25f, 0.25f);
+            overview.style.borderTopLeftRadius = 4;
+            overview.style.borderTopRightRadius = 4;
+            overview.style.borderBottomLeftRadius = 4;
+            overview.style.borderBottomRightRadius = 4;
+            overview.style.backgroundColor = new Color(0.12f, 0.12f, 0.12f, 0.7f);
+
+            var languages = localization.DictionaryLangCodes.Distinct().ToList();
+            var updatedAt = File.Exists(Settings.DictionaryAssetsFilePath)
+                ? File.GetLastWriteTime(Settings.DictionaryAssetsFilePath).ToString("yyyy-MM-dd HH:mm")
+                : "unknown";
+
+            var summary = new Label($"{_allLocalizationKeys.Count} keys  •  {languages.Count} languages  •  Dictionary updated {updatedAt}");
+            summary.style.unityFontStyleAndWeight = FontStyle.Bold;
+            summary.style.fontSize = 12;
+            summary.style.marginBottom = 6;
+            overview.Add(summary);
+
+            var completenessRow = new VisualElement();
+            completenessRow.style.flexDirection = FlexDirection.Row;
+            completenessRow.style.flexWrap = Wrap.Wrap;
+            overview.Add(completenessRow);
+
+            var totalMissingTranslations = 0;
+            foreach (var language in languages)
+            {
+                _editorDictionariesDataCache.TryGetValue(language, out var dictionary);
+                dictionary ??= new Dictionary<string, string>();
+
+                var filledCount = _allLocalizationKeys.Count(key =>
+                    dictionary.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value));
+                var missingCount = _allLocalizationKeys.Count - filledCount;
+                var completeness = _allLocalizationKeys.Count == 0
+                    ? 100f
+                    : 100f * filledCount / _allLocalizationKeys.Count;
+                totalMissingTranslations += missingCount;
+
+                var progressBar = new ProgressBar
+                {
+                    lowValue = 0,
+                    highValue = 100,
+                    value = completeness,
+                    title = $"{Settings.GetLanguageCodeString(language)}  {completeness:0.#}%  ({missingCount} missing)"
+                };
+                progressBar.tooltip = $"{filledCount} of {_allLocalizationKeys.Count} localization keys contain a value.";
+                progressBar.style.minWidth = 230;
+                progressBar.style.flexGrow = 1;
+                progressBar.style.marginRight = 6;
+                progressBar.style.marginBottom = 5;
+                completenessRow.Add(progressBar);
+            }
+
+            var normalizedData = ConvertToLocalizationData(dictionaryJObject);
+            var brokenReferences = FindBrokenReferences(normalizedData);
+            var unsupportedLanguages = GetLanguageColumns(normalizedData)
+                .Where(language => !Settings.TryParseLanguageCode(language, out _))
+                .ToList();
+            var issueCount = totalMissingTranslations + brokenReferences.Count + unsupportedLanguages.Count;
+            var validation = new Label(issueCount == 0
+                ? "✓ Validation passed — no missing translations or broken references."
+                : $"⚠ Validation: {totalMissingTranslations} missing translations  •  {brokenReferences.Count} broken references  •  {unsupportedLanguages.Count} unsupported language columns");
+            validation.style.marginTop = 4;
+            validation.style.paddingTop = 5;
+            validation.style.paddingRight = 7;
+            validation.style.paddingBottom = 5;
+            validation.style.paddingLeft = 7;
+            validation.style.unityFontStyleAndWeight = FontStyle.Bold;
+            validation.style.color = issueCount == 0
+                ? new Color(0.45f, 0.85f, 0.5f)
+                : new Color(1f, 0.7f, 0.3f);
+            validation.tooltip = BuildValidationTooltip(brokenReferences, unsupportedLanguages);
+            overview.Add(validation);
+        }
+
+        private static string BuildValidationTooltip(
+            List<string> brokenReferences,
+            List<string> unsupportedLanguages)
+        {
+            var details = new List<string>();
+            if (brokenReferences.Count > 0)
+                details.Add($"Broken references: {string.Join(", ", brokenReferences.Take(10))}");
+            if (unsupportedLanguages.Count > 0)
+                details.Add($"Unsupported language columns: {string.Join(", ", unsupportedLanguages.Take(10))}");
+
+            return details.Count == 0 ? "The dictionary passed the available validation checks." : string.Join("\n", details);
+        }
+
+        private void CreateDictionaryToolbarGUI(TemplateContainer container)
+        {
+            _dictionarySearchField = container.Query<TextField>("dictionarySearchField").First();
+            _missingTranslationsOnlyToggle = container.Query<Toggle>("missingTranslationsOnlyToggle").First();
+            _filterResultsLabel = container.Query<Label>("filterResultsLabel").First();
+
+            _dictionarySearchField.RegisterValueChangedCallback(_ => ApplyDictionaryFilters());
+            _missingTranslationsOnlyToggle.RegisterValueChangedCallback(_ => ApplyDictionaryFilters());
+        }
+
+        private void ApplyDictionaryFilters()
+        {
+            if (_dictionarySearchField == null || _missingTranslationsOnlyToggle == null)
+                return;
+
+            var search = _dictionarySearchField.value?.Trim() ?? string.Empty;
+            var missingOnly = _missingTranslationsOnlyToggle.value;
+            var visibleCount = 0;
+            var totalCount = 0;
+
+            foreach (var dictionary in _editorDictionariesData.Values)
+            {
+                foreach (var pair in dictionary.TranslatePairsData.Values)
+                {
+                    totalCount++;
+                    var matchesSearch = string.IsNullOrEmpty(search) ||
+                                        pair.LocalizationTag.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                        pair.LocalizationText.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
+                    var visible = matchesSearch && (!missingOnly || pair.IsMissing);
+                    pair.PanelView.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (visible)
+                        visibleCount++;
+                }
+            }
+
+            if (_filterResultsLabel != null)
+                _filterResultsLabel.text = $"{visibleCount} / {totalCount} rows";
+        }
+
         private void CreateDictionaryTabsGUI(MyLocalization localization, TemplateContainer container)
         {
             foreach (var langCode in localization.DictionaryLangCodes)
@@ -265,11 +590,14 @@ namespace MLoc.Editor
             if (!_editorDictionariesDataCache.TryGetValue(langCode, out var dictionary))
             {
                 Debug.LogWarning($"Dictionary data for language <{langCode}> was not found.");
-                return;
+                dictionary = new Dictionary<string, string>();
             }
 
-            foreach (var translatePairs in dictionary)
-                AddTranslatePairInGUI(dictionaryDataEditor, (translatePairs.Key, translatePairs.Value));
+            foreach (var key in _allLocalizationKeys)
+            {
+                dictionary.TryGetValue(key, out var value);
+                AddTranslatePairInGUI(dictionaryDataEditor, (key, value ?? string.Empty));
+            }
 
             if (MyLocalization.Instance.ActiveDictionary.LangCode == langCode)
                 dictionaryTabsContainer.activeTab = newTab;
@@ -280,16 +608,21 @@ namespace MLoc.Editor
             var sortBtn = tabDictionaryView.Query<Button>("sortButton").First();
             sortBtn.RegisterCallback<ClickEvent>(_ =>
             {
-                _editorDictionariesDataCache[langCode] = new Dictionary<string, string>(_editorDictionariesDataCache[langCode].OrderBy(p => p.Key));
-
                 var editorData = _editorDictionariesData[langCode.ToString()];
                 var pairs = editorData.TranslatePairsData.Values.ToList();
                 foreach (var pair in pairs)
                     pair.PanelView.RemoveFromHierarchy();
 
                 editorData.TranslatePairsData.Clear();
-                foreach (var translatePairs in _editorDictionariesDataCache[langCode])
-                    AddTranslatePairInGUI(editorData, (translatePairs.Key, translatePairs.Value));
+                _editorDictionariesDataCache.TryGetValue(langCode, out var dictionary);
+                dictionary ??= new Dictionary<string, string>();
+                foreach (var key in _allLocalizationKeys.OrderBy(key => key, StringComparer.Ordinal))
+                {
+                    dictionary.TryGetValue(key, out var value);
+                    AddTranslatePairInGUI(editorData, (key, value ?? string.Empty));
+                }
+
+                ApplyDictionaryFilters();
 
                 var msg = $"Tags sorted";
                 SaveChanges(msg);
@@ -318,10 +651,19 @@ namespace MLoc.Editor
                 PanelView = localizationTagView,
                 LocalizationTagLabel = localizationTagView.Query<Label>("localizationTagLabel").First(),
                 LocalizationTextLabel = localizationTagView.Query<Label>("localizationTextLabel").First(),
+                LocalizationTag = translatePair.key,
+                LocalizationText = translatePair.value ?? string.Empty,
+                IsMissing = string.IsNullOrWhiteSpace(translatePair.value)
             };
 
             cDataEditor.LocalizationTagLabel.text = translatePair.key;
-            cDataEditor.LocalizationTextLabel.text = translatePair.value;
+            cDataEditor.LocalizationTextLabel.text = cDataEditor.IsMissing ? "Missing translation" : translatePair.value;
+            if (cDataEditor.IsMissing)
+            {
+                cDataEditor.LocalizationTextLabel.style.color = new Color(1f, 0.55f, 0.3f);
+                cDataEditor.LocalizationTextLabel.style.unityFontStyleAndWeight = FontStyle.Italic;
+                cDataEditor.LocalizationTextLabel.tooltip = $"No translation is defined for <{translatePair.key}> in this language.";
+            }
 
             return cDataEditor;
         }

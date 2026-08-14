@@ -8,5 +8,9 @@ namespace MLoc.Editor.Data
 
         public Label LocalizationTagLabel;
         public Label LocalizationTextLabel;
+
+        public string LocalizationTag;
+        public string LocalizationText;
+        public bool IsMissing;
     }
 }
