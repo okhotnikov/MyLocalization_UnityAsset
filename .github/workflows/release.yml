@@ -1,0 +1,99 @@
+name: Release Unity Package
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Validate tag and package version
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          tag_name="${GITHUB_REF_NAME}"
+          package_version="$(node --print "require('./package.json').version")"
+          expected_tag="v${package_version}"
+
+          if [[ ! "${package_version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
+            echo "::error file=package.json::Package version '${package_version}' is not a supported semantic version."
+            exit 1
+          fi
+
+          if [[ "${tag_name}" != "${expected_tag}" ]]; then
+            echo "::error file=package.json::Tag '${tag_name}' does not match package.json version '${package_version}'. Create the version commit before the tag (expected '${expected_tag}')."
+            exit 1
+          fi
+
+          echo "version=${package_version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Build Unity package archive
+        id: archive
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p dist
+          npm pack --pack-destination dist --json > "${RUNNER_TEMP}/npm-pack.json"
+
+          archive_name="$(node --print "require('${RUNNER_TEMP}/npm-pack.json')[0].filename")"
+          archive_path="dist/${archive_name}"
+
+          if [[ ! -f "${archive_path}" ]]; then
+            echo "::error::npm pack did not create '${archive_path}'."
+            exit 1
+          fi
+
+          tar -xOf "${archive_path}" package/package.json > "${RUNNER_TEMP}/packed-package.json"
+          packed_version="$(node --print "require('${RUNNER_TEMP}/packed-package.json').version")"
+
+          if [[ "${packed_version}" != "${{ steps.package.outputs.version }}" ]]; then
+            echo "::error::Archive version '${packed_version}' does not match tag version '${{ steps.package.outputs.version }}'."
+            exit 1
+          fi
+
+          echo "path=${archive_path}" >> "${GITHUB_OUTPUT}"
+          echo "name=${archive_name}" >> "${GITHUB_OUTPUT}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE_PATH: ${{ steps.archive.outputs.path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          gh release create "${GITHUB_REF_NAME}" "${ARCHIVE_PATH}" \
+            --verify-tag \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --fail-on-no-commits \
+            --latest
+
+      - name: Add release summary
+        shell: bash
+        run: |
+          {
+            echo "### Published ${GITHUB_REF_NAME}"
+            echo
+            echo "- Package version: \`${{ steps.package.outputs.version }}\`"
+            echo "- Asset: \`${{ steps.archive.outputs.name }}\`"
+          } >> "${GITHUB_STEP_SUMMARY}"

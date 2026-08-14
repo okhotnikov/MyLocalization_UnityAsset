@@ -11,6 +11,14 @@ A powerful and easy-to-use localization system for Unity projects. Designed to s
 
 https://github.com/okhotnikov/MyLocalization_UnityAsset.git
 
+To install a specific stable release, append its tag to the URL:
+
+https://github.com/okhotnikov/MyLocalization_UnityAsset.git#v0.1.9
+
+Unity locks Git dependencies to a commit in `Packages/packages-lock.json`. To move
+an existing installation to another tag, update the revision in `Packages/manifest.json`
+or add the package from the new tagged Git URL again.
+
 Alternatively, clone the repository directly and place it in your `Packages` folder.
 
 Using .tgz archive
@@ -64,3 +72,22 @@ For information about third-party libraries and their licenses, see [THIRD_PARTY
 
 ## Latest Release
 [See all releases](https://github.com/okhotnikov/MyLocalization_UnityAsset/releases)
+
+## Publishing a Release
+
+Prepare the version commit and matching tag from a clean `main` branch:
+
+```bash
+./scripts~/prepare-release.sh patch
+# or: ./scripts~/prepare-release.sh 0.2.0
+```
+
+Review the generated commit and tag, then push them together:
+
+```bash
+git push origin main v0.1.10
+```
+
+Pushing the tag runs the release workflow. The workflow verifies that the tag
+matches the version stored in `package.json`, builds a Unity-compatible `.tgz`,
+and publishes a GitHub Release with generated release notes.

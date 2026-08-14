@@ -1,0 +1,8 @@
+.github/
+scripts~/
+dist/
+.DS_Store
+**/.DS_Store
+*.pdb
+*.pdb.meta
+*.tgz
