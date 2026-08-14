@@ -1,3 +1,3 @@
 # Changelog
 
-- fix(Path): ML_TargetDataPropertyDrawer (1c78d23)
+- docs(README): Document language switching (354f1cd)
