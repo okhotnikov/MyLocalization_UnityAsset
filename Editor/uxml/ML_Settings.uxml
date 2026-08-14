@@ -1,14 +1,23 @@
 <engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
-    <engine:VisualElement name="settingsView" style="flex-grow: 0; flex-shrink: 1;">
-        <engine:DropdownField label="ActiveDictionary:" name="dropdownActiveDictionary" />
-        <engine:Button text="Import from Google Sheets" name="refreshButton" tooltip="Download the Localization worksheet and replace the local dictionary." style="flex-grow: 0; flex-direction: row; justify-content: flex-end; -unity-font-style: bold;" />
-        <engine:VisualElement style="flex-grow: 1;">
-            <engine:Foldout text="External settings" name="externalSettingsFoldout" value="true">
-                <engine:VisualElement name="externalSettingsFoldout" style="flex-grow: 1;">
-                    <engine:Toggle label="Enable unity logs" name="logsEnableToggle" />
-                </engine:VisualElement>
-                <engine:TextField label="Path to credential" placeholder-text=".../*.json" name="credentialFilePath" />
-            </engine:Foldout>
+    <engine:VisualElement name="settingsView" class="ml-settings-panel">
+        <engine:VisualElement class="ml-card-heading">
+            <engine:VisualElement class="ml-card-heading__copy">
+                <engine:Label text="Workspace" class="ml-card-title" />
+                <engine:Label text="Choose the language used in Play Mode or refresh the local dictionary." class="ml-card-subtitle" />
+            </engine:VisualElement>
         </engine:VisualElement>
+
+        <engine:VisualElement class="ml-settings-actions">
+            <engine:DropdownField label="Preview language" name="dropdownActiveDictionary" class="ml-language-field" />
+            <engine:Button text="Sync from Google Sheets" name="refreshButton" tooltip="Download the Localization worksheet and replace the local dictionary after previewing changes." class="ml-button ml-button--primary ml-sync-button" />
+        </engine:VisualElement>
+
+        <engine:Foldout text="Google Sheets connection" name="externalSettingsFoldout" value="true" class="ml-foldout">
+            <engine:VisualElement name="externalSettingsFoldoutView" class="ml-connection-settings">
+                <engine:Label text="Connection settings are stored locally and only used when synchronizing this project." class="ml-help-text" />
+                <engine:TextField label="Credentials JSON" placeholder-text="Path to service account credentials (*.json)" name="credentialFilePath" class="ml-credential-field" />
+                <engine:Toggle label="Verbose Unity logs" name="logsEnableToggle" class="ml-logs-toggle" />
+            </engine:VisualElement>
+        </engine:Foldout>
     </engine:VisualElement>
 </engine:UXML>

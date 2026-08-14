@@ -28,6 +28,7 @@ namespace MLoc.Editor
         {
             var w = EditorWindow.GetWindow<MyLocalizationEditorWindow>();
             w.titleContent = new GUIContent("MyLocalization");
+            w.minSize = new Vector2(720f, 520f);
             w.Focus();
 
             return w;

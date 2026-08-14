@@ -1,15 +1,34 @@
 <engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
-    <engine:VisualElement name="headerView" style="flex-grow: 0; margin-top: 10px; margin-bottom: 10px; margin-right: 10px; margin-left: 10px;">
-        <engine:Label text="MyLocalization" name="header" style="font-size: 18px; -unity-font-style: bold; -unity-text-align: upper-right;" />
-    </engine:VisualElement>
-    <engine:VisualElement name="settingsViewContainer" style="flex-grow: 0; flex-shrink: 1; margin-top: 5px; margin-left: 5px; margin-right: 5px; margin-bottom: 5px;" />
-    <engine:VisualElement name="localizationOverviewContainer" style="flex-grow: 0; margin-top: 5px; margin-right: 5px; margin-bottom: 5px; margin-left: 5px;" />
-    <engine:VisualElement name="dictionariesViewContainer" style="flex-grow: 1; margin-top: 5px; margin-right: 5px; margin-bottom: 5px; margin-left: 5px;">
-        <engine:VisualElement name="dictionaryToolbarContainer" style="flex-grow: 0; flex-direction: row; flex-wrap: wrap; align-items: center; margin-bottom: 6px;">
-            <engine:TextField label="Search" name="dictionarySearchField" placeholder-text="Key or translation text" style="flex-grow: 1; min-width: 260px; margin-right: 8px;" />
-            <engine:Toggle label="Missing translations only" name="missingTranslationsOnlyToggle" style="margin-right: 8px;" />
-            <engine:Label name="filterResultsLabel" style="min-width: 120px; -unity-text-align: middle-right; color: rgb(170, 170, 170);" />
+    <Style src="project://database/Packages/com.eokhotnikov.mylocalization/Editor/uss/mylocalization-editor.uss?fileID=7433441132597879392&amp;guid=b1e3f6a9d5c44b7f8a0e2c6d9f134a72&amp;type=3#mylocalization-editor" />
+    <engine:VisualElement name="mainContainer" class="ml-root">
+        <engine:VisualElement name="headerView" class="ml-hero">
+            <engine:VisualElement class="ml-hero__copy">
+                <engine:Label text="LOCALIZATION WORKSPACE" class="ml-eyebrow" />
+                <engine:Label text="MyLocalization" name="header" class="ml-hero__title" />
+                <engine:Label text="Sync, validate and review every translation from one place." class="ml-hero__subtitle" />
+            </engine:VisualElement>
+            <engine:Label text="EDITOR TOOL" name="workspaceStatusLabel" class="ml-status-chip" />
         </engine:VisualElement>
-        <engine:TabView name="dictionaryTabsContainer" class="unity-tab-view" style="background-color: rgba(20, 20, 20, 0);" />
+
+        <engine:VisualElement name="settingsViewContainer" class="ml-card ml-settings-card" />
+        <engine:VisualElement name="localizationOverviewContainer" class="ml-card ml-overview-card" />
+
+        <engine:VisualElement name="dictionariesViewContainer" class="ml-dictionaries-section">
+            <engine:VisualElement class="ml-section-heading">
+                <engine:VisualElement class="ml-section-heading__copy">
+                    <engine:Label text="Translations" class="ml-section-title" />
+                    <engine:Label text="Browse localization keys, inspect copy and focus on incomplete entries." class="ml-section-subtitle" />
+                </engine:VisualElement>
+            </engine:VisualElement>
+
+            <engine:VisualElement name="dictionaryToolbarContainer" class="ml-card ml-toolbar">
+                <engine:TextField name="dictionarySearchField" label="Search" placeholder-text="Key or translation text…" class="ml-search-field" />
+                <engine:Toggle label="Only missing" name="missingTranslationsOnlyToggle" class="ml-missing-toggle" />
+                <engine:Button text="Reset" name="clearFiltersButton" tooltip="Clear search and filters." class="ml-button ml-button--ghost" />
+                <engine:Label name="filterResultsLabel" class="ml-results-chip" />
+            </engine:VisualElement>
+
+            <engine:TabView name="dictionaryTabsContainer" class="ml-tabs" />
+        </engine:VisualElement>
     </engine:VisualElement>
 </engine:UXML>

@@ -43,6 +43,7 @@ namespace MLoc.Editor
         private TextField _dictionarySearchField;
         private Toggle _missingTranslationsOnlyToggle;
         private Label _filterResultsLabel;
+        private Button _clearFiltersButton;
 
         private bool _logsEnabled;
         private Vector2 _previousSize;
@@ -65,14 +66,18 @@ namespace MLoc.Editor
 
             var localization = MyLocalization.Instance;
             var mainContainer = _mainViewContainerAsset.Instantiate();
+            var mainRoot = mainContainer.Query<VisualElement>("mainContainer").First();
+            mainRoot?.AddToClassList(EditorGUIUtility.isProSkin ? "ml-theme--dark" : "ml-theme--light");
 
             var baseScroll = new ScrollView();
+            baseScroll.style.flexGrow = 1;
             baseScroll.Add(mainContainer);
 
             rootVisualElement.Add(baseScroll);
 
             if (localization is not { IsSynced: true })
             {
+                UpdateWorkspaceStatus(mainContainer, "SETUP REQUIRED", true);
                 CreateShortSettingsGUI(localization, mainContainer);
                 Debug.LogWarning("Localization is not loaded");
                 return;
@@ -81,6 +86,7 @@ namespace MLoc.Editor
             var dictionaryJObject = MyLocalization.LoadDictionaryJson();
             if (dictionaryJObject == null)
             {
+                UpdateWorkspaceStatus(mainContainer, "SETUP REQUIRED", true);
                 CreateShortSettingsGUI(localization, mainContainer);
                 Debug.LogWarning("Dictionary is not loaded");
                 return;
@@ -109,12 +115,28 @@ namespace MLoc.Editor
                 .Distinct()
                 .ToList();
 
+            var languageCount = localization.DictionaryLangCodes.Distinct().Count();
+            UpdateWorkspaceStatus(
+                mainContainer,
+                $"{languageCount} {(languageCount == 1 ? "LANGUAGE" : "LANGUAGES")} · READY",
+                false);
+
             CreateSettingsGUI(localization, mainContainer);
             UpdateDictionarySelector(localization);
             CreateLocalizationOverviewGUI(localization, dictionaryJObject, mainContainer);
             CreateDictionaryToolbarGUI(mainContainer);
             CreateDictionaryTabsGUI(localization, mainContainer);
             ApplyDictionaryFilters();
+        }
+
+        private static void UpdateWorkspaceStatus(TemplateContainer container, string text, bool requiresSetup)
+        {
+            var status = container.Query<Label>("workspaceStatusLabel").First();
+            if (status == null)
+                return;
+
+            status.text = text;
+            status.EnableInClassList("ml-status-chip--warning", requiresSetup);
         }
 
         private void CreateShortSettingsGUI(MyLocalization localization, TemplateContainer panel)
@@ -432,41 +454,13 @@ namespace MLoc.Editor
         {
             var overview = container.Query<VisualElement>(_uiName_localizationOverviewContainer).First();
             overview.Clear();
-            overview.style.paddingTop = 8;
-            overview.style.paddingRight = 10;
-            overview.style.paddingBottom = 8;
-            overview.style.paddingLeft = 10;
-            overview.style.borderTopWidth = 1;
-            overview.style.borderRightWidth = 1;
-            overview.style.borderBottomWidth = 1;
-            overview.style.borderLeftWidth = 1;
-            overview.style.borderTopColor = new Color(0.25f, 0.25f, 0.25f);
-            overview.style.borderRightColor = new Color(0.25f, 0.25f, 0.25f);
-            overview.style.borderBottomColor = new Color(0.25f, 0.25f, 0.25f);
-            overview.style.borderLeftColor = new Color(0.25f, 0.25f, 0.25f);
-            overview.style.borderTopLeftRadius = 4;
-            overview.style.borderTopRightRadius = 4;
-            overview.style.borderBottomLeftRadius = 4;
-            overview.style.borderBottomRightRadius = 4;
-            overview.style.backgroundColor = new Color(0.12f, 0.12f, 0.12f, 0.7f);
 
             var languages = localization.DictionaryLangCodes.Distinct().ToList();
             var updatedAt = File.Exists(Settings.DictionaryAssetsFilePath)
                 ? File.GetLastWriteTime(Settings.DictionaryAssetsFilePath).ToString("yyyy-MM-dd HH:mm")
                 : "unknown";
-
-            var summary = new Label($"{_allLocalizationKeys.Count} keys  •  {languages.Count} languages  •  Dictionary updated {updatedAt}");
-            summary.style.unityFontStyleAndWeight = FontStyle.Bold;
-            summary.style.fontSize = 12;
-            summary.style.marginBottom = 6;
-            overview.Add(summary);
-
-            var completenessRow = new VisualElement();
-            completenessRow.style.flexDirection = FlexDirection.Row;
-            completenessRow.style.flexWrap = Wrap.Wrap;
-            overview.Add(completenessRow);
-
             var totalMissingTranslations = 0;
+            var languageStats = new List<(LanguageCode Language, int Filled, int Missing, float Completeness)>();
             foreach (var language in languages)
             {
                 _editorDictionariesDataCache.TryGetValue(language, out var dictionary);
@@ -478,24 +472,8 @@ namespace MLoc.Editor
                 var completeness = _allLocalizationKeys.Count == 0
                     ? 100f
                     : 100f * filledCount / _allLocalizationKeys.Count;
-                var displayedCompleteness = missingCount == 0
-                    ? 100f
-                    : Mathf.Min(completeness, 99.99f);
                 totalMissingTranslations += missingCount;
-
-                var progressBar = new ProgressBar
-                {
-                    lowValue = 0,
-                    highValue = 100,
-                    value = completeness,
-                    title = $"{Settings.GetLanguageCodeString(language)}  {displayedCompleteness:0.##}%  ({missingCount} missing)"
-                };
-                progressBar.tooltip = $"{filledCount} of {_allLocalizationKeys.Count} localization keys contain a value.";
-                progressBar.style.minWidth = 230;
-                progressBar.style.flexGrow = 1;
-                progressBar.style.marginRight = 6;
-                progressBar.style.marginBottom = 5;
-                completenessRow.Add(progressBar);
+                languageStats.Add((language, filledCount, missingCount, completeness));
             }
 
             var normalizedData = ConvertToLocalizationData(dictionaryJObject);
@@ -504,27 +482,66 @@ namespace MLoc.Editor
                 .Where(language => !Settings.TryParseLanguageCode(language, out _))
                 .ToList();
             var issueCount = totalMissingTranslations + brokenReferences.Count + unsupportedLanguages.Count;
-            var validationRow = new VisualElement();
-            validationRow.style.flexDirection = FlexDirection.Row;
-            validationRow.style.flexWrap = Wrap.Wrap;
-            validationRow.style.alignItems = Align.Center;
-            overview.Add(validationRow);
 
-            var validation = new Label(issueCount == 0
-                ? "✓ Validation passed — no missing translations or broken references."
-                : $"⚠ Validation: {totalMissingTranslations} missing translations  •  {brokenReferences.Count} broken references  •  {unsupportedLanguages.Count} unsupported language columns");
-            validation.style.flexGrow = 1;
-            validation.style.marginTop = 4;
-            validation.style.paddingTop = 5;
-            validation.style.paddingRight = 7;
-            validation.style.paddingBottom = 5;
-            validation.style.paddingLeft = 7;
-            validation.style.unityFontStyleAndWeight = FontStyle.Bold;
-            validation.style.color = issueCount == 0
-                ? new Color(0.45f, 0.85f, 0.5f)
-                : new Color(1f, 0.7f, 0.3f);
-            validation.tooltip = BuildValidationTooltip(brokenReferences, unsupportedLanguages);
-            validationRow.Add(validation);
+            var heading = new VisualElement();
+            heading.AddToClassList("ml-overview-heading");
+            var headingCopy = new VisualElement();
+            headingCopy.AddToClassList("ml-card-heading__copy");
+            var title = new Label("Dictionary health");
+            title.AddToClassList("ml-overview-title");
+            var summary = new Label($"{_allLocalizationKeys.Count:N0} keys · {languages.Count} languages · Updated {updatedAt}");
+            summary.AddToClassList("ml-overview-summary");
+            headingCopy.Add(title);
+            headingCopy.Add(summary);
+            heading.Add(headingCopy);
+
+            var health = new Label(issueCount == 0
+                ? "HEALTHY"
+                : $"{issueCount:N0} {(issueCount == 1 ? "ISSUE" : "ISSUES")}");
+            health.AddToClassList("ml-health-chip");
+            health.AddToClassList(issueCount == 0 ? "ml-health-chip--success" : "ml-health-chip--warning");
+            heading.Add(health);
+            overview.Add(heading);
+
+            var completenessGrid = new VisualElement();
+            completenessGrid.AddToClassList("ml-completeness-grid");
+            foreach (var stat in languageStats)
+            {
+                var displayedCompleteness = stat.Missing == 0
+                    ? 100f
+                    : Mathf.Min(stat.Completeness, 99.99f);
+                var languageName = Settings.GetSystemLanguage(stat.Language).ToString();
+                var languageCode = Settings.GetLanguageCodeString(stat.Language);
+                var progressBar = new ProgressBar
+                {
+                    lowValue = 0,
+                    highValue = 100,
+                    value = stat.Completeness,
+                    title = $"{languageName} ({languageCode}) · {displayedCompleteness:0.##}% · {stat.Missing:N0} missing"
+                };
+                progressBar.tooltip = $"{stat.Filled:N0} of {_allLocalizationKeys.Count:N0} localization keys contain a value.";
+                progressBar.AddToClassList("ml-progress");
+                progressBar.AddToClassList(stat.Missing == 0 ? "ml-progress--complete" : "ml-progress--warning");
+                completenessGrid.Add(progressBar);
+            }
+            overview.Add(completenessGrid);
+
+            var validationPanel = new VisualElement();
+            validationPanel.AddToClassList("ml-validation-panel");
+            validationPanel.AddToClassList(issueCount == 0 ? "ml-validation--success" : "ml-validation--warning");
+            validationPanel.tooltip = BuildValidationTooltip(brokenReferences, unsupportedLanguages);
+
+            var validationCopy = new VisualElement();
+            validationCopy.AddToClassList("ml-validation-copy");
+            var validationTitle = new Label(issueCount == 0 ? "Dictionary is ready" : "Dictionary needs attention");
+            validationTitle.AddToClassList("ml-validation-title");
+            var validationDetails = new Label(issueCount == 0
+                ? "No missing translations, broken references or unsupported language columns were found."
+                : $"{totalMissingTranslations:N0} missing translations · {brokenReferences.Count:N0} broken references · {unsupportedLanguages.Count:N0} unsupported language columns");
+            validationDetails.AddToClassList("ml-validation-details");
+            validationCopy.Add(validationTitle);
+            validationCopy.Add(validationDetails);
+            validationPanel.Add(validationCopy);
 
             if (totalMissingTranslations > 0)
             {
@@ -533,10 +550,13 @@ namespace MLoc.Editor
                     text = $"Show missing ({totalMissingTranslations})",
                     tooltip = "Clear the search, enable the missing-translations filter, and open the first affected language."
                 };
-                showMissingButton.style.marginTop = 4;
-                showMissingButton.style.marginLeft = 8;
-                validationRow.Add(showMissingButton);
+                showMissingButton.AddToClassList("ml-button");
+                showMissingButton.AddToClassList("ml-button--primary");
+                showMissingButton.AddToClassList("ml-show-missing-button");
+                validationPanel.Add(showMissingButton);
             }
+
+            overview.Add(validationPanel);
         }
 
         private void ShowMissingTranslations()
@@ -580,9 +600,18 @@ namespace MLoc.Editor
             _dictionarySearchField = container.Query<TextField>("dictionarySearchField").First();
             _missingTranslationsOnlyToggle = container.Query<Toggle>("missingTranslationsOnlyToggle").First();
             _filterResultsLabel = container.Query<Label>("filterResultsLabel").First();
+            _clearFiltersButton = container.Query<Button>("clearFiltersButton").First();
 
             _dictionarySearchField.RegisterValueChangedCallback(_ => ApplyDictionaryFilters());
             _missingTranslationsOnlyToggle.RegisterValueChangedCallback(_ => ApplyDictionaryFilters());
+            _clearFiltersButton.clicked += ClearDictionaryFilters;
+        }
+
+        private void ClearDictionaryFilters()
+        {
+            _dictionarySearchField?.SetValueWithoutNotify(string.Empty);
+            _missingTranslationsOnlyToggle?.SetValueWithoutNotify(false);
+            ApplyDictionaryFilters();
         }
 
         private void ApplyDictionaryFilters()
@@ -611,7 +640,11 @@ namespace MLoc.Editor
             }
 
             if (_filterResultsLabel != null)
-                _filterResultsLabel.text = $"{visibleCount} / {totalCount} rows";
+                _filterResultsLabel.text = visibleCount == totalCount
+                    ? $"{totalCount:N0} entries"
+                    : $"{visibleCount:N0} of {totalCount:N0}";
+
+            _clearFiltersButton?.SetEnabled(!string.IsNullOrEmpty(search) || missingOnly);
         }
 
         private void CreateDictionaryTabsGUI(MyLocalization localization, TemplateContainer container)
@@ -685,6 +718,10 @@ namespace MLoc.Editor
         private void AddTranslatePairInGUI(MyLocalizationDictionaryEditorData dictionaryDataEditor, (string key, string value) translatePair)
         {
             var localizationTagView = _localizationTagViewAsset.Instantiate();
+            localizationTagView.AddToClassList("ml-translation-template");
+            if (dictionaryDataEditor.TranslatePairsData.Count % 2 != 0)
+                localizationTagView.AddToClassList("ml-translation-template--alternate");
+
             dictionaryDataEditor.TranslatePairsViewContainer.Add(localizationTagView);
             dictionaryDataEditor.TranslatePairsData[translatePair.key] = InitTranslatePairComponent(localizationTagView, translatePair);
         }
@@ -702,12 +739,15 @@ namespace MLoc.Editor
             };
 
             cDataEditor.LocalizationTagLabel.text = translatePair.key;
+            cDataEditor.LocalizationTagLabel.tooltip = translatePair.key;
             cDataEditor.LocalizationTextLabel.text = cDataEditor.IsMissing ? "Missing translation" : translatePair.value;
+            cDataEditor.LocalizationTextLabel.tooltip = cDataEditor.IsMissing
+                ? $"No translation is defined for <{translatePair.key}> in this language."
+                : translatePair.value;
             if (cDataEditor.IsMissing)
             {
-                cDataEditor.LocalizationTextLabel.style.color = new Color(1f, 0.55f, 0.3f);
-                cDataEditor.LocalizationTextLabel.style.unityFontStyleAndWeight = FontStyle.Italic;
-                cDataEditor.LocalizationTextLabel.tooltip = $"No translation is defined for <{translatePair.key}> in this language.";
+                localizationTagView.AddToClassList("ml-translation-template--missing");
+                cDataEditor.LocalizationTextLabel.AddToClassList("ml-missing-copy");
             }
 
             return cDataEditor;

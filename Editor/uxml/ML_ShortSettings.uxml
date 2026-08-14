@@ -1,9 +1,13 @@
 <engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
-    <engine:VisualElement name="settingsView" style="flex-grow: 0; flex-shrink: 1;">
-        <engine:VisualElement name="externalSettingsFoldout" style="flex-grow: 1;">
-            <engine:Toggle label="Enable unity logs" name="logsEnableToggle" />
+    <engine:VisualElement name="settingsView" class="ml-setup-panel">
+        <engine:Label text="FIRST-TIME SETUP" class="ml-eyebrow" />
+        <engine:Label text="Connect your localization source" class="ml-setup-title" />
+        <engine:Label text="Add a Google service-account credentials file, then import the Localization worksheet to create the local dictionary." class="ml-setup-description" />
+        <engine:TextField label="Credentials JSON" placeholder-text="Path to service account credentials (*.json)" name="credentialFilePath" class="ml-credential-field ml-setup-field" />
+        <engine:VisualElement name="externalSettingsFoldout" class="ml-setup-actions">
+            <engine:Toggle label="Verbose Unity logs" name="logsEnableToggle" class="ml-logs-toggle" />
+            <engine:Button text="Import from Google Sheets" name="refreshButton" tooltip="Download the Localization worksheet and create the local dictionary." class="ml-button ml-button--primary ml-sync-button" />
         </engine:VisualElement>
-        <engine:TextField label="Path to credential" placeholder-text=".../*.json" name="credentialFilePath" />
-        <engine:Button text="Import from Google Sheets" name="refreshButton" tooltip="Download the Localization worksheet and create the local dictionary." style="flex-grow: 0; flex-direction: row; justify-content: flex-end; -unity-font-style: bold;" />
+        <engine:Label text="The existing local dictionary is only replaced after you approve the import preview." class="ml-help-text ml-setup-note" />
     </engine:VisualElement>
 </engine:UXML>
