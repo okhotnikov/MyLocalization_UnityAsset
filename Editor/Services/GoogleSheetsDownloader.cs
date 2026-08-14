@@ -50,10 +50,12 @@ namespace MLoc.Services
             }
         }
 
-        private List<List<object>> GetSheetData(string targetSheetName)
+        private List<List<object>> GetSheetData(string targetSheetName, Action<float, string> reportProgress)
         {
             try
             {
+                reportProgress?.Invoke(0f, "Reading Google Sheets settings...");
+
                 var documentId = string.Empty;
                 var credentialsPath = GetCredentialsPath();
                 using (var stream = new FileStream(credentialsPath, FileMode.Open, FileAccess.Read))
@@ -69,25 +71,28 @@ namespace MLoc.Services
                 if (string.IsNullOrEmpty(documentId))
                     throw new Exception("Document ID is not found in credentials.json");
 
+                reportProgress?.Invoke(0.2f, "Loading spreadsheet structure...");
                 var request = _sheetsService.Spreadsheets.Get(documentId);
                 var response = request.Execute();
                 var sheets = response.Sheets;
                 var resultValueRange = new List<List<object>>();
+                var targetSheet = sheets?.FirstOrDefault(sheet =>
+                    string.Equals(sheet?.Properties?.Title, targetSheetName, StringComparison.Ordinal));
 
-                foreach (var sheet in sheets)
-                {
-                    var sheetName = sheet.Properties.Title;
-                    if (!sheetName.Equals(targetSheetName))
-                        continue;
+                if (targetSheet == null)
+                    throw new InvalidOperationException($"Sheet <{targetSheetName}> was not found in the spreadsheet.");
 
-                    var range = $"'{sheetName.Replace("'", "''")}'";
-                    var dataRequest = _sheetsService.Spreadsheets.Values.Get(documentId, range);
-                    var dataResponse = dataRequest.Execute();
+                var sheetName = targetSheet.Properties.Title;
+                reportProgress?.Invoke(0.55f, $"Downloading worksheet <{sheetName}>...");
 
-                    if (dataResponse.Values != null)
-                        resultValueRange.AddRange(dataResponse.Values.Select(innerList => innerList.ToList()));
-                }
+                var range = $"'{sheetName.Replace("'", "''")}'";
+                var dataRequest = _sheetsService.Spreadsheets.Values.Get(documentId, range);
+                var dataResponse = dataRequest.Execute();
 
+                if (dataResponse.Values != null)
+                    resultValueRange.AddRange(dataResponse.Values.Select(innerList => innerList.ToList()));
+
+                reportProgress?.Invoke(1f, $"Downloaded {resultValueRange.Count} rows.");
                 Debug.Log("<b>Google Sheets:</b> Data retrieved successfully!");
                 return resultValueRange;
             }
@@ -98,9 +103,11 @@ namespace MLoc.Services
             }
         }
 
-        public List<List<object>> DownloadSheet(string targetSheetName = "Localization")
+        public List<List<object>> DownloadSheet(
+            string targetSheetName = "Localization",
+            Action<float, string> reportProgress = null)
         {
-            return GetSheetData(targetSheetName);
+            return GetSheetData(targetSheetName, reportProgress);
         }
 
         private static string GetCredentialsPath()

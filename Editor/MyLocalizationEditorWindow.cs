@@ -11,6 +11,8 @@ namespace MLoc.Editor
 
     public class MyLocalizationEditorWindow : EditorWindow
     {
+        private const string GoogleSheetsImportProgressTitle = "Importing localization";
+
         private readonly string _uiName_settingsViewContainer = "settingsViewContainer";
         private readonly string _uiName_dictionaryTabsContainer = "dictionaryTabsContainer";
         private readonly string _uiName_dropdownDictionarySelector = "dropdownActiveDictionary";
@@ -172,17 +174,7 @@ namespace MLoc.Editor
             });
 
             var refreshBtn = _settingsPanel.Query<Button>("refreshButton").First();
-            refreshBtn.RegisterCallback<ClickEvent>(_ =>
-            {
-                var downloader = new GoogleSheetsDownloader();
-                var output = downloader.DownloadSheet();
-                var parser = new GoogleSheetParser();
-                parser.ParseAndSave(output);
-
-                MyLocalization.Instance.ForceReload();
-                GetWindow<MyLocalizationEditorWindow>().Init();
-                MyLocalization.Instance.ResolveCollisions();
-            });
+            refreshBtn.RegisterCallback<ClickEvent>(_ => ImportFromGoogleSheets());
 
             var logsEnableToggle = _settingsPanel.Query<Toggle>("logsEnableToggle").First();
             logsEnableToggle.value = _logsEnabled = localization.LogsEnabled;
@@ -193,6 +185,63 @@ namespace MLoc.Editor
                 var msg = $"LogsEnabled state change: {localization.LogsEnabled}";
                 SaveChanges(msg);
             });
+        }
+
+        private void ImportFromGoogleSheets()
+        {
+            Exception importError = null;
+
+            try
+            {
+                ReportImportProgress(0.02f, "Authenticating with Google Sheets...");
+                var downloader = new GoogleSheetsDownloader();
+                var output = downloader.DownloadSheet(reportProgress: (progress, description) =>
+                    ReportImportProgress(Mathf.Lerp(0.12f, 0.62f, progress), description));
+
+                var parser = new GoogleSheetParser();
+                var saved = parser.TryParseAndSave(output, (progress, description) =>
+                    ReportImportProgress(Mathf.Lerp(0.62f, 0.88f, progress), description));
+                if (!saved)
+                    throw new InvalidOperationException("The worksheet contains no valid localization rows. The existing dictionary was not changed.");
+
+                ReportImportProgress(0.9f, "Reloading localization data...");
+                MyLocalization.Instance.ForceReload();
+
+                ReportImportProgress(0.96f, "Refreshing the localization window...");
+                GetWindow<MyLocalizationEditorWindow>().Init();
+                MyLocalization.Instance.ResolveCollisions();
+                ReportImportProgress(1f, "Localization import completed.");
+            }
+            catch (Exception exception)
+            {
+                importError = exception;
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+
+            if (importError != null)
+            {
+                Debug.LogError($"<b>Google Sheets:</b> Localization import failed: {importError.Message}");
+                ShowNotification(new GUIContent("Localization import failed. See Console for details."));
+                EditorUtility.DisplayDialog(
+                    "Localization import failed",
+                    $"{importError.Message}\n\nCheck the Console for details.",
+                    "OK");
+                return;
+            }
+
+            Debug.Log("<b>Google Sheets:</b> Localization imported successfully!");
+            ShowNotification(new GUIContent("Localization imported successfully."));
+        }
+
+        private static void ReportImportProgress(float progress, string description)
+        {
+            EditorUtility.DisplayProgressBar(
+                GoogleSheetsImportProgressTitle,
+                description,
+                Mathf.Clamp01(progress));
         }
 
         private void CreateDictionaryTabsGUI(MyLocalization localization, TemplateContainer container)

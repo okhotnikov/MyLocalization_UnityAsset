@@ -12,17 +12,28 @@ namespace MLoc.Services
     {
         public void ParseAndSave(List<List<object>> value)
         {
-            var normalizedData = NormalizeSheetData(value);
+            TryParseAndSave(value);
+        }
+
+        public bool TryParseAndSave(List<List<object>> value, Action<float, string> reportProgress = null)
+        {
+            reportProgress?.Invoke(0f, "Validating downloaded data...");
+            var normalizedData = NormalizeSheetData(value, reportProgress);
             if (normalizedData.Count == 0)
             {
                 Debug.LogError("<b>Google Sheets:</b> Downloaded sheet contains no localization rows. Existing dictionary was not overwritten.");
-                return;
+                return false;
             }
 
+            reportProgress?.Invoke(0.85f, $"Saving {normalizedData.Count} localization entries...");
             SaveLocalization(normalizedData);
+            reportProgress?.Invoke(1f, "Localization dictionary saved.");
+            return true;
         }
 
-        private Dictionary<string, Dictionary<string, string>> NormalizeSheetData(List<List<object>> sheetData)
+        private Dictionary<string, Dictionary<string, string>> NormalizeSheetData(
+            List<List<object>> sheetData,
+            Action<float, string> reportProgress)
         {
             var result = new Dictionary<string, Dictionary<string, string>>();
 
@@ -35,8 +46,16 @@ namespace MLoc.Services
             // First row only for service lang name
             // Second row is keys
             var headers = sheetData[1];
+            var totalRows = sheetData.Count - 2;
             for (var i = 2; i < sheetData.Count; i++)
             {
+                var processedRows = i - 1;
+                if (processedRows == totalRows || processedRows % 100 == 0)
+                {
+                    var progress = 0.1f + 0.7f * processedRows / totalRows;
+                    reportProgress?.Invoke(progress, $"Processing row {processedRows} of {totalRows}...");
+                }
+
                 var row = sheetData[i];
                 if (row.Count == 0) continue;
 

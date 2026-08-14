@@ -4,6 +4,6 @@
             <engine:Toggle label="Enable unity logs" name="logsEnableToggle" />
         </engine:VisualElement>
         <engine:TextField label="Path to credential" placeholder-text=".../*.json" name="credentialFilePath" />
-        <engine:Button text="Load localization" name="refreshButton" style="flex-grow: 0; flex-direction: row; justify-content: flex-end; -unity-font-style: bold;" />
+        <engine:Button text="Import from Google Sheets" name="refreshButton" tooltip="Download the Localization worksheet and create the local dictionary." style="flex-grow: 0; flex-direction: row; justify-content: flex-end; -unity-font-style: bold;" />
     </engine:VisualElement>
 </engine:UXML>
