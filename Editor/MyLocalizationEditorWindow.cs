@@ -4,7 +4,6 @@ namespace MLoc.Editor
     using System.Collections.Generic;
     using System.IO;
     using System.Linq;
-    using System.Text;
     using MLoc.Editor.Data;
     using MLoc.Services;
     using Newtonsoft.Json.Linq;
@@ -249,21 +248,17 @@ namespace MLoc.Editor
 
                 ReportImportProgress(0.8f, "Building import preview...");
                 var currentData = ConvertToLocalizationData(MyLocalization.LoadDictionaryJson());
-                var preview = BuildImportPreview(currentData, importedData, parser, out var hasChanges);
+                var report = BuildImportReport(currentData, importedData, parser);
                 EditorUtility.ClearProgressBar();
 
-                if (!hasChanges)
+                var decision = MyLocalizationImportReportWindow.ShowReport(report);
+                if (!report.HasChanges)
                 {
-                    EditorUtility.DisplayDialog("Localization is up to date", preview, "OK");
                     ShowNotification(new GUIContent("No localization changes found."));
                     return;
                 }
 
-                if (!EditorUtility.DisplayDialog(
-                        "Google Sheets import preview",
-                        $"{preview}\n\nImporting will replace the local dictionary. Continue?",
-                        "Import",
-                        "Cancel"))
+                if (decision != LocalizationImportDecision.Import)
                 {
                     ShowNotification(new GUIContent("Localization import canceled."));
                     return;
@@ -292,10 +287,7 @@ namespace MLoc.Editor
             {
                 Debug.LogError($"<b>Google Sheets:</b> Localization import failed: {importError.Message}");
                 ShowNotification(new GUIContent("Localization import failed. See Console for details."));
-                EditorUtility.DisplayDialog(
-                    "Localization import failed",
-                    $"{importError.Message}\n\nCheck the Console for details.",
-                    "OK");
+                MyLocalizationImportReportWindow.ShowReport(LocalizationImportReport.CreateFailure(importError.Message));
                 return;
             }
 
@@ -332,11 +324,10 @@ namespace MLoc.Editor
             return result;
         }
 
-        private static string BuildImportPreview(
+        private static LocalizationImportReport BuildImportReport(
             Dictionary<string, Dictionary<string, string>> currentData,
             Dictionary<string, Dictionary<string, string>> importedData,
-            GoogleSheetParser parser,
-            out bool hasChanges)
+            GoogleSheetParser parser)
         {
             var addedKeys = importedData.Keys.Except(currentData.Keys).OrderBy(key => key).ToList();
             var removedKeys = currentData.Keys.Except(importedData.Keys).OrderBy(key => key).ToList();
@@ -346,46 +337,43 @@ namespace MLoc.Editor
                 .OrderBy(key => key)
                 .ToList();
 
-            hasChanges = addedKeys.Count > 0 || removedKeys.Count > 0 || changedKeys.Count > 0;
-
             var currentLanguages = GetLanguageColumns(currentData);
-            var importedLanguages = GetLanguageColumns(importedData);
+            var importedLanguages = parser.LanguageColumns
+                .Where(language => !string.IsNullOrWhiteSpace(language))
+                .Distinct()
+                .OrderBy(language => language, StringComparer.Ordinal)
+                .ToList();
             var supportedImportedLanguages = importedLanguages
                 .Where(language => Settings.TryParseLanguageCode(language, out _))
                 .ToList();
             var unsupportedLanguages = importedLanguages
                 .Where(language => !Settings.TryParseLanguageCode(language, out _))
                 .ToList();
-            var missingTranslations = importedData.Sum(entry => supportedImportedLanguages.Count(language =>
-                !entry.Value.TryGetValue(language, out var value) || string.IsNullOrWhiteSpace(value)));
+            var missingTranslations = importedData
+                .OrderBy(entry => entry.Key, StringComparer.Ordinal)
+                .SelectMany(entry => supportedImportedLanguages
+                    .Where(language =>
+                        !entry.Value.TryGetValue(language, out var value) ||
+                        string.IsNullOrWhiteSpace(value))
+                    .Select(language => $"{entry.Key}  ·  {language}"))
+                .ToList();
             var brokenReferences = FindBrokenReferences(importedData);
 
-            var builder = new StringBuilder();
-            builder.AppendLine($"Current: {currentData.Count} keys, {currentLanguages.Count} language columns");
-            builder.AppendLine($"Incoming: {importedData.Count} keys, {importedLanguages.Count} language columns");
-            builder.AppendLine();
-            builder.AppendLine($"Added: {addedKeys.Count}");
-            builder.AppendLine($"Changed: {changedKeys.Count}");
-            builder.AppendLine($"Removed: {removedKeys.Count}");
-
-            AppendKeySample(builder, "Added", addedKeys);
-            AppendKeySample(builder, "Changed", changedKeys);
-            AppendKeySample(builder, "Removed", removedKeys);
-
-            builder.AppendLine();
-            builder.AppendLine("Validation:");
-            builder.AppendLine($"Missing translation cells: {missingTranslations}");
-            builder.AppendLine($"Duplicate keys: {parser.DuplicateKeys.Count}");
-            builder.AppendLine($"Skipped empty rows: {parser.SkippedRowCount}");
-            builder.AppendLine($"Broken references: {brokenReferences.Count}");
-            builder.AppendLine($"Unsupported language columns: {unsupportedLanguages.Count}");
-
-            if (brokenReferences.Count > 0)
-                builder.AppendLine($"Broken: {string.Join(", ", brokenReferences.Take(5))}");
-            if (unsupportedLanguages.Count > 0)
-                builder.AppendLine($"Unsupported: {string.Join(", ", unsupportedLanguages.Take(5))}");
-
-            return builder.ToString().TrimEnd();
+            return new LocalizationImportReport
+            {
+                CurrentKeyCount = currentData.Count,
+                CurrentLanguageCount = currentLanguages.Count,
+                IncomingKeyCount = importedData.Count,
+                IncomingLanguageCount = importedLanguages.Count,
+                AddedKeys = addedKeys,
+                ChangedKeys = changedKeys,
+                RemovedKeys = removedKeys,
+                MissingTranslations = missingTranslations,
+                DuplicateKeys = parser.DuplicateKeys.OrderBy(key => key, StringComparer.Ordinal).ToList(),
+                SkippedRows = parser.SkippedRows.Select(row => $"Worksheet row {row}").ToList(),
+                BrokenReferences = brokenReferences,
+                UnsupportedLanguages = unsupportedLanguages
+            };
         }
 
         private static bool TranslationValuesEqual(
@@ -436,15 +424,6 @@ namespace MLoc.Editor
                 .Distinct()
                 .OrderBy(reference => reference, StringComparer.Ordinal)
                 .ToList();
-        }
-
-        private static void AppendKeySample(StringBuilder builder, string label, List<string> keys)
-        {
-            if (keys.Count == 0)
-                return;
-
-            var suffix = keys.Count > 5 ? ", ..." : string.Empty;
-            builder.AppendLine($"{label} sample: {string.Join(", ", keys.Take(5))}{suffix}");
         }
 
         private void CreateLocalizationOverviewGUI(

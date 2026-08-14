@@ -1,0 +1,120 @@
+<engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
+    <Style src="project://database/Packages/com.eokhotnikov.mylocalization/Editor/uss/mylocalization-editor.uss?fileID=7433441132597879392&amp;guid=b1e3f6a9d5c44b7f8a0e2c6d9f134a72&amp;type=3#mylocalization-editor" />
+    <Style src="project://database/Packages/com.eokhotnikov.mylocalization/Editor/uss/mylocalization-import-report.uss?fileID=7433441132597879392&amp;guid=bc6620b543dc4d978236d5c8e2e7d7ea&amp;type=3#mylocalization-import-report" />
+    <Style src="project://database/Packages/com.eokhotnikov.mylocalization/Editor/uss/mylocalization-theme.uss?fileID=7433441132597879392&amp;guid=6c84e12f9a3047f89c0b3d5e7a2f641b&amp;type=3#mylocalization-theme" />
+
+    <engine:VisualElement name="reportRoot" class="ml-import-report">
+        <engine:VisualElement name="statusBanner" class="ml-report-banner">
+            <engine:VisualElement class="ml-report-banner__copy">
+                <engine:Label text="GOOGLE SHEETS · IMPORT REPORT" name="severityEyebrow" class="ml-report-eyebrow" />
+                <engine:Label text="Localization import report" name="reportTitle" class="ml-report-title" />
+                <engine:Label text="Review the downloaded localization before importing." name="reportSummary" class="ml-report-summary" />
+            </engine:VisualElement>
+            <engine:Label text="READY" name="reportStatus" class="ml-report-status" />
+        </engine:VisualElement>
+
+        <engine:VisualElement class="ml-report-section-heading">
+            <engine:Label text="Import snapshot" class="ml-report-section-title" />
+            <engine:Label text="The same metrics stay in the same positions for every import." class="ml-report-section-caption" />
+        </engine:VisualElement>
+        <engine:VisualElement class="ml-report-snapshot-row">
+            <engine:VisualElement class="ml-report-stat-card">
+                <engine:Label text="CURRENT KEYS" class="ml-report-stat-label" />
+                <engine:Label text="—" name="currentKeysValue" class="ml-report-stat-value" />
+            </engine:VisualElement>
+            <engine:VisualElement class="ml-report-stat-card">
+                <engine:Label text="INCOMING KEYS" class="ml-report-stat-label" />
+                <engine:Label text="—" name="incomingKeysValue" class="ml-report-stat-value" />
+            </engine:VisualElement>
+            <engine:VisualElement class="ml-report-stat-card">
+                <engine:Label text="CURRENT LANGUAGES" class="ml-report-stat-label" />
+                <engine:Label text="—" name="currentLanguagesValue" class="ml-report-stat-value" />
+            </engine:VisualElement>
+            <engine:VisualElement class="ml-report-stat-card">
+                <engine:Label text="INCOMING LANGUAGES" class="ml-report-stat-label" />
+                <engine:Label text="—" name="incomingLanguagesValue" class="ml-report-stat-value" />
+            </engine:VisualElement>
+        </engine:VisualElement>
+
+        <engine:VisualElement class="ml-report-change-row">
+            <engine:Button name="addedChange" class="ml-report-change">
+                <engine:Label text="ADDED" class="ml-report-change-label" />
+                <engine:Label text="0" name="addedValue" class="ml-report-change-value" />
+            </engine:Button>
+            <engine:Button name="changedChange" class="ml-report-change">
+                <engine:Label text="CHANGED" class="ml-report-change-label" />
+                <engine:Label text="0" name="changedValue" class="ml-report-change-value" />
+            </engine:Button>
+            <engine:Button name="removedChange" class="ml-report-change">
+                <engine:Label text="REMOVED" class="ml-report-change-label" />
+                <engine:Label text="0" name="removedValue" class="ml-report-change-value" />
+            </engine:Button>
+        </engine:VisualElement>
+
+        <engine:VisualElement class="ml-report-section-heading ml-report-section-heading--validation">
+            <engine:Label text="Validation" class="ml-report-section-title" />
+            <engine:Label text="Select any row to inspect all affected entries below." class="ml-report-section-caption" />
+        </engine:VisualElement>
+        <engine:VisualElement class="ml-report-checks">
+            <engine:Button name="missingRow" class="ml-report-check-row">
+                <engine:VisualElement class="ml-report-check-marker" />
+                <engine:VisualElement class="ml-report-check-copy">
+                    <engine:Label text="Missing translations" class="ml-report-check-title" />
+                    <engine:Label text="Not checked" name="missingSample" class="ml-report-check-sample" />
+                </engine:VisualElement>
+                <engine:Label text="—" name="missingCount" class="ml-report-check-count" />
+            </engine:Button>
+            <engine:Button name="duplicateRow" class="ml-report-check-row">
+                <engine:VisualElement class="ml-report-check-marker" />
+                <engine:VisualElement class="ml-report-check-copy">
+                    <engine:Label text="Duplicate keys" class="ml-report-check-title" />
+                    <engine:Label text="Not checked" name="duplicateSample" class="ml-report-check-sample" />
+                </engine:VisualElement>
+                <engine:Label text="—" name="duplicateCount" class="ml-report-check-count" />
+            </engine:Button>
+            <engine:Button name="skippedRow" class="ml-report-check-row">
+                <engine:VisualElement class="ml-report-check-marker" />
+                <engine:VisualElement class="ml-report-check-copy">
+                    <engine:Label text="Skipped rows" class="ml-report-check-title" />
+                    <engine:Label text="Not checked" name="skippedSample" class="ml-report-check-sample" />
+                </engine:VisualElement>
+                <engine:Label text="—" name="skippedCount" class="ml-report-check-count" />
+            </engine:Button>
+            <engine:Button name="brokenRow" class="ml-report-check-row">
+                <engine:VisualElement class="ml-report-check-marker" />
+                <engine:VisualElement class="ml-report-check-copy">
+                    <engine:Label text="Broken references" class="ml-report-check-title" />
+                    <engine:Label text="Not checked" name="brokenSample" class="ml-report-check-sample" />
+                </engine:VisualElement>
+                <engine:Label text="—" name="brokenCount" class="ml-report-check-count" />
+            </engine:Button>
+            <engine:Button name="unsupportedRow" class="ml-report-check-row">
+                <engine:VisualElement class="ml-report-check-marker" />
+                <engine:VisualElement class="ml-report-check-copy">
+                    <engine:Label text="Unsupported languages" class="ml-report-check-title" />
+                    <engine:Label text="Not checked" name="unsupportedSample" class="ml-report-check-sample" />
+                </engine:VisualElement>
+                <engine:Label text="—" name="unsupportedCount" class="ml-report-check-count" />
+            </engine:Button>
+        </engine:VisualElement>
+
+        <engine:VisualElement class="ml-report-details-card">
+            <engine:VisualElement class="ml-report-details-heading">
+                <engine:VisualElement class="ml-report-details-heading__copy">
+                    <engine:Label text="Details" name="detailsTitle" class="ml-report-details-title" />
+                    <engine:Label text="Select a validation row to inspect it." name="detailsSummary" class="ml-report-details-summary" />
+                </engine:VisualElement>
+                <engine:Button text="Copy details" name="copyDetailsButton" class="ml-button ml-button--ghost ml-report-copy-button" />
+            </engine:VisualElement>
+            <engine:ScrollView name="detailsScroll" class="ml-report-details-scroll">
+                <engine:VisualElement name="detailsList" class="ml-report-details-list" />
+            </engine:ScrollView>
+        </engine:VisualElement>
+
+        <engine:VisualElement class="ml-report-footer">
+            <engine:Label text="Importing will replace the local dictionary." name="footerHint" class="ml-report-footer-hint" />
+            <engine:Button text="Cancel" name="cancelButton" class="ml-button ml-button--secondary ml-report-footer-button" />
+            <engine:Button text="Import localization" name="primaryButton" class="ml-button ml-button--primary ml-report-footer-button ml-report-footer-button--primary" />
+        </engine:VisualElement>
+    </engine:VisualElement>
+</engine:UXML>

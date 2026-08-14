@@ -69,7 +69,7 @@
 
 .dropdown-caption {
     margin-bottom: 2px;
-    font-size: 8px;
+    font-size: 9px;
     -unity-font-style: bold;
     color: #7FB9EE;
 }
@@ -169,7 +169,7 @@
     min-width: 76px;
     flex-grow: 0;
     flex-shrink: 0;
-    font-size: 8px;
+    font-size: 9px;
     -unity-font-style: bold;
     -unity-text-align: middle-right;
     color: #919BA8;

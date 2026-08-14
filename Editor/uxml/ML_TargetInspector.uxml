@@ -1,5 +1,6 @@
 <engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
     <Style src="project://database/Packages/com.eokhotnikov.mylocalization/Editor/uss/mylocalization-editor.uss?fileID=7433441132597879392&amp;guid=b1e3f6a9d5c44b7f8a0e2c6d9f134a72&amp;type=3#mylocalization-editor" />
+    <Style src="project://database/Packages/com.eokhotnikov.mylocalization/Editor/uss/mylocalization-theme.uss?fileID=7433441132597879392&amp;guid=6c84e12f9a3047f89c0b3d5e7a2f641b&amp;type=3#mylocalization-theme" />
     <engine:VisualElement name="targetInspectorRoot" class="ml-target-inspector">
         <engine:VisualElement name="headerViewContainer" class="ml-inspector-hero">
             <engine:VisualElement class="ml-inspector-hero__copy">

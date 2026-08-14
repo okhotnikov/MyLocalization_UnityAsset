@@ -11,8 +11,12 @@ namespace MLoc.Services
     public class GoogleSheetParser
     {
         private readonly HashSet<string> _duplicateKeys = new();
+        private readonly List<string> _languageColumns = new();
+        private readonly List<int> _skippedRows = new();
 
         public IReadOnlyCollection<string> DuplicateKeys => _duplicateKeys;
+        public IReadOnlyList<string> LanguageColumns => _languageColumns;
+        public IReadOnlyList<int> SkippedRows => _skippedRows;
         public int SkippedRowCount { get; private set; }
 
         public void ParseAndSave(List<List<object>> value)
@@ -51,6 +55,8 @@ namespace MLoc.Services
         {
             var result = new Dictionary<string, Dictionary<string, string>>();
             _duplicateKeys.Clear();
+            _languageColumns.Clear();
+            _skippedRows.Clear();
             SkippedRowCount = 0;
 
             if (sheetData == null || sheetData.Count < 2)
@@ -68,6 +74,12 @@ namespace MLoc.Services
                 return result;
             }
 
+            for (var i = 1; i < headers.Count; i++)
+            {
+                var language = headers[i]?.ToString();
+                _languageColumns.Add(string.IsNullOrWhiteSpace(language) ? $"Column_{i}" : language);
+            }
+
             var totalRows = sheetData.Count - 2;
             for (var i = 2; i < sheetData.Count; i++)
             {
@@ -79,8 +91,9 @@ namespace MLoc.Services
                 }
 
                 var row = sheetData[i];
-                if (row.Count == 0)
+                if (row == null || row.Count == 0)
                 {
+                    _skippedRows.Add(i + 1);
                     SkippedRowCount++;
                     continue;
                 }
@@ -89,7 +102,7 @@ namespace MLoc.Services
 
                 for (int j = 1; j < headers.Count && j < row.Count; j++)
                 {
-                    string key = headers[j]?.ToString() ?? $"Column_{j}";
+                    string key = _languageColumns[j - 1];
                     string value = row[j]?.ToString() ?? string.Empty;
 
                     rowDict[key] = value;
@@ -98,6 +111,7 @@ namespace MLoc.Services
                 var id = row[0]?.ToString();
                 if (string.IsNullOrWhiteSpace(id))
                 {
+                    _skippedRows.Add(i + 1);
                     SkippedRowCount++;
                     Debug.LogWarning($"<b>Google Sheets:</b> Row {i + 1} has no localization key and was skipped.");
                     continue;

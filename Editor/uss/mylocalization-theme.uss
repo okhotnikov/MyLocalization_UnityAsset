@@ -1,0 +1,617 @@
+/*
+ * MyLocalization theme — "Lingua Teal"
+ *
+ * Brand role: calm communication, language and international content.
+ * Shared semantic rule: teal = primary action/info, green = success,
+ * amber = attention/missing content, red = destructive action/error only.
+ * Keep this file separate from layout styles so another plugin can provide
+ * its own theme without rebuilding the UI structure.
+ */
+
+/* Brand surfaces */
+
+.ml-theme--dark .ml-hero,
+.ml-theme--dark .ml-inspector-hero {
+    border-left-color: #5B988E;
+    border-top-color: #354641;
+    border-right-color: #354641;
+    border-bottom-color: #354641;
+    background-color: #222F2D;
+}
+
+.ml-theme--light .ml-hero,
+.ml-theme--light .ml-inspector-hero {
+    border-left-color: #3F7D74;
+    border-top-color: #C2D8D3;
+    border-right-color: #C2D8D3;
+    border-bottom-color: #C2D8D3;
+    background-color: #EFF6F4;
+}
+
+.ml-theme--dark .ml-eyebrow,
+.ml-theme--dark .ml-table-eyebrow,
+.ml-theme--dark .dropdown-caption {
+    color: #8FBFB7;
+}
+
+.ml-theme--light .ml-eyebrow,
+.ml-theme--light .ml-table-eyebrow,
+.ml-theme--light .dropdown-caption {
+    color: #2F6F67;
+}
+
+.ml-theme--dark .ml-status-chip,
+.ml-theme--dark .ml-inspector-dictionary-chip {
+    color: #9BC9C1;
+    border-color: #456F68;
+    background-color: #273B38;
+}
+
+.ml-theme--light .ml-status-chip,
+.ml-theme--light .ml-inspector-dictionary-chip {
+    color: #2F6F67;
+    border-color: #A4C9C2;
+    background-color: #E4F0ED;
+}
+
+.ml-theme--dark .ml-inspector-note {
+    border-left-color: #557F77;
+}
+
+.ml-theme--light .ml-inspector-note {
+    border-left-color: #78A79E;
+}
+
+/* Primary actions */
+
+.ml-theme--dark .ml-button--primary {
+    color: #F7FBFA;
+    border-color: #659D94;
+    background-color: #47796F;
+}
+
+.ml-theme--dark .ml-button--primary:hover {
+    background-color: #4B7B73;
+}
+
+.ml-theme--dark .ml-button--primary:active {
+    background-color: #3D6962;
+}
+
+.ml-theme--light .ml-button--primary {
+    color: #FFFFFF;
+    border-color: #356E66;
+    background-color: #3F7D74;
+}
+
+.ml-theme--light .ml-button--primary:hover {
+    background-color: #4B8B81;
+}
+
+.ml-theme--light .ml-button--primary:active {
+    background-color: #356A63;
+}
+
+/* Informational progress and hover feedback */
+
+.ml-theme--dark .ml-progress .unity-progress-bar__progress {
+    background-color: #538E85;
+}
+
+.ml-theme--light .ml-progress .unity-progress-bar__progress {
+    background-color: #3F7D74;
+}
+
+.ml-theme--dark .ml-translation-row:hover,
+.ml-theme--dark .ml-translation-template--alternate .ml-translation-row:hover {
+    background-color: #2D3B38;
+}
+
+.ml-theme--light .ml-translation-row:hover,
+.ml-theme--light .ml-translation-template--alternate .ml-translation-row:hover {
+    background-color: #EAF4F1;
+}
+
+/* Key selector brand states */
+
+.ml-theme--dark .dropdown-header-container:hover {
+    border-color: #557F77;
+    background-color: #303B39;
+}
+
+.ml-theme--light .dropdown-header-container:hover {
+    border-color: #78A79E;
+    background-color: #F1F7F5;
+}
+
+.ml-theme--dark .custom-dropdown--expanded .dropdown-header-container {
+    border-color: #5B988E;
+    background-color: #2D403C;
+}
+
+.ml-theme--light .custom-dropdown--expanded .dropdown-header-container {
+    border-color: #3F7D74;
+    background-color: #E8F3F0;
+}
+
+.ml-theme--dark .dropdown-container {
+    border-right-color: #5B988E;
+    border-bottom-color: #5B988E;
+    border-left-color: #5B988E;
+}
+
+.ml-theme--light .dropdown-container {
+    border-right-color: #3F7D74;
+    border-bottom-color: #3F7D74;
+    border-left-color: #3F7D74;
+}
+
+.ml-theme--dark .dropdown-toggle-button {
+    color: #DCE8E5;
+    border-color: #4F6963;
+    background-color: #354944;
+}
+
+.ml-theme--light .dropdown-toggle-button {
+    color: #294E48;
+    border-color: #AFCAC4;
+    background-color: #E1EFEC;
+}
+
+.ml-theme--dark .dropdown-item:hover {
+    background-color: #2E3C39;
+}
+
+.ml-theme--light .dropdown-item:hover {
+    background-color: #E8F3F0;
+}
+
+/* Success is reserved for completed/valid states */
+
+.ml-theme--dark .ml-health-chip--success,
+.ml-theme--dark .ml-inspector-status-chip--success,
+.ml-theme--dark .ml-selection-state--success {
+    color: #91C6A1;
+    border-color: #476852;
+    background-color: #29382F;
+}
+
+.ml-theme--light .ml-health-chip--success,
+.ml-theme--light .ml-inspector-status-chip--success,
+.ml-theme--light .ml-selection-state--success {
+    color: #326943;
+    border-color: #B8D2C0;
+    background-color: #EAF3EC;
+}
+
+.ml-theme--dark .ml-progress--complete .unity-progress-bar__progress {
+    background-color: #5B9870;
+}
+
+.ml-theme--light .ml-progress--complete .unity-progress-bar__progress {
+    background-color: #4C8A61;
+}
+
+.ml-theme--dark .ml-validation--success {
+    border-left-color: #5B9870;
+    border-top-color: #3A5142;
+    border-right-color: #3A5142;
+    border-bottom-color: #3A5142;
+    background-color: #29382F;
+}
+
+.ml-theme--light .ml-validation--success {
+    border-left-color: #4C8A61;
+    border-top-color: #C4D9CA;
+    border-right-color: #C4D9CA;
+    border-bottom-color: #C4D9CA;
+    background-color: #EAF3EC;
+}
+
+/* Warning is reserved for missing/invalid content */
+
+.ml-theme--dark .ml-status-chip--warning,
+.ml-theme--dark .ml-health-chip--warning,
+.ml-theme--dark .ml-inspector-dictionary-chip--warning,
+.ml-theme--dark .ml-inspector-status-chip--warning,
+.ml-theme--dark .ml-selection-state--warning {
+    color: #D8B071;
+    border-color: #6A583B;
+    background-color: #393228;
+}
+
+.ml-theme--light .ml-status-chip--warning,
+.ml-theme--light .ml-health-chip--warning,
+.ml-theme--light .ml-inspector-dictionary-chip--warning,
+.ml-theme--light .ml-inspector-status-chip--warning,
+.ml-theme--light .ml-selection-state--warning {
+    color: #76531F;
+    border-color: #DDC59E;
+    background-color: #FAF3E7;
+}
+
+.ml-theme--dark .ml-progress--warning .unity-progress-bar__progress {
+    background-color: #BB8743;
+}
+
+.ml-theme--light .ml-progress--warning .unity-progress-bar__progress {
+    background-color: #B4772C;
+}
+
+.ml-theme--dark .ml-validation--warning {
+    border-left-color: #BB8743;
+    border-top-color: #594B36;
+    border-right-color: #594B36;
+    border-bottom-color: #594B36;
+    background-color: #393228;
+}
+
+.ml-theme--light .ml-validation--warning {
+    border-left-color: #B4772C;
+    border-top-color: #E3CFAD;
+    border-right-color: #E3CFAD;
+    border-bottom-color: #E3CFAD;
+    background-color: #FAF3E7;
+}
+
+.ml-theme--dark .ml-translation-template--missing .ml-translation-row {
+    border-left-color: #BB8743;
+    background-color: #332F28;
+}
+
+.ml-theme--light .ml-translation-template--missing .ml-translation-row {
+    border-left-color: #B4772C;
+    background-color: #FAF3E7;
+}
+
+.ml-theme--dark .ml-missing-copy,
+.ml-theme--dark .dropdown-text--missing,
+.ml-theme--dark .custom-dropdown--invalid .dropdown-selected-text {
+    color: #D9A65F;
+}
+
+.ml-theme--light .ml-missing-copy,
+.ml-theme--light .dropdown-text--missing,
+.ml-theme--light .custom-dropdown--invalid .dropdown-selected-text {
+    color: #8A5A1C;
+}
+
+.ml-theme--dark .custom-dropdown--invalid .dropdown-header-container {
+    border-color: #9B7440;
+    background-color: #373128;
+}
+
+.ml-theme--light .custom-dropdown--invalid .dropdown-header-container {
+    border-color: #B9843D;
+    background-color: #FAF3E7;
+}
+
+/* Import report — stable layout with strongly differentiated outcomes */
+
+.ml-theme--dark.ml-report--ready .ml-report-banner {
+    border-left-color: #5B9870;
+    border-top-color: #3A5142;
+    border-right-color: #3A5142;
+    border-bottom-color: #3A5142;
+    background-color: #29382F;
+}
+
+.ml-theme--light.ml-report--ready .ml-report-banner {
+    border-left-color: #4C8A61;
+    border-top-color: #C4D9CA;
+    border-right-color: #C4D9CA;
+    border-bottom-color: #C4D9CA;
+    background-color: #EAF3EC;
+}
+
+.ml-theme--dark.ml-report--warning .ml-report-banner {
+    border-left-color: #BB8743;
+    border-top-color: #594B36;
+    border-right-color: #594B36;
+    border-bottom-color: #594B36;
+    background-color: #393228;
+}
+
+.ml-theme--light.ml-report--warning .ml-report-banner {
+    border-left-color: #B4772C;
+    border-top-color: #E3CFAD;
+    border-right-color: #E3CFAD;
+    border-bottom-color: #E3CFAD;
+    background-color: #FAF3E7;
+}
+
+.ml-theme--dark.ml-report--critical .ml-report-banner {
+    border-left-color: #B85D63;
+    border-top-color: #634247;
+    border-right-color: #634247;
+    border-bottom-color: #634247;
+    background-color: #3B292C;
+}
+
+.ml-theme--light.ml-report--critical .ml-report-banner {
+    border-left-color: #AE585D;
+    border-top-color: #E2BFC1;
+    border-right-color: #E2BFC1;
+    border-bottom-color: #E2BFC1;
+    background-color: #F8EDEE;
+}
+
+.ml-theme--dark.ml-report--ready .ml-report-eyebrow,
+.ml-theme--dark.ml-report--ready .ml-report-status {
+    color: #91C6A1;
+}
+
+.ml-theme--light.ml-report--ready .ml-report-eyebrow,
+.ml-theme--light.ml-report--ready .ml-report-status {
+    color: #326943;
+}
+
+.ml-theme--dark.ml-report--warning .ml-report-eyebrow,
+.ml-theme--dark.ml-report--warning .ml-report-status {
+    color: #D8B071;
+}
+
+.ml-theme--light.ml-report--warning .ml-report-eyebrow,
+.ml-theme--light.ml-report--warning .ml-report-status {
+    color: #76531F;
+}
+
+.ml-theme--dark.ml-report--critical .ml-report-eyebrow,
+.ml-theme--dark.ml-report--critical .ml-report-status {
+    color: #E5A0A5;
+}
+
+.ml-theme--light.ml-report--critical .ml-report-eyebrow,
+.ml-theme--light.ml-report--critical .ml-report-status {
+    color: #893E43;
+}
+
+.ml-theme--dark.ml-report--ready .ml-report-status {
+    border-color: #476852;
+    background-color: #24342A;
+}
+
+.ml-theme--light.ml-report--ready .ml-report-status {
+    border-color: #B8D2C0;
+    background-color: #DFEDE2;
+}
+
+.ml-theme--dark.ml-report--warning .ml-report-status {
+    border-color: #6A583B;
+    background-color: #342D24;
+}
+
+.ml-theme--light.ml-report--warning .ml-report-status {
+    border-color: #DDC59E;
+    background-color: #F5E9D4;
+}
+
+.ml-theme--dark.ml-report--critical .ml-report-status {
+    border-color: #7C4B4E;
+    background-color: #472E32;
+}
+
+.ml-theme--light.ml-report--critical .ml-report-status {
+    border-color: #D6A7AA;
+    background-color: #F1DCDD;
+}
+
+.ml-theme--dark .ml-report-change--added {
+    border-color: #476852;
+    background-color: #29382F;
+}
+
+.ml-theme--light .ml-report-change--added {
+    border-color: #B8D2C0;
+    background-color: #EAF3EC;
+}
+
+.ml-theme--dark .ml-report-change--changed {
+    border-color: #456F68;
+    background-color: #273B38;
+}
+
+.ml-theme--light .ml-report-change--changed {
+    border-color: #A4C9C2;
+    background-color: #E4F0ED;
+}
+
+.ml-theme--dark .ml-report-change--removed {
+    border-color: #6A583B;
+    background-color: #393228;
+}
+
+.ml-theme--light .ml-report-change--removed {
+    border-color: #DDC59E;
+    background-color: #FAF3E7;
+}
+
+.ml-theme--dark .ml-report-change--selected {
+    border-color: #6DA79E;
+}
+
+.ml-theme--light .ml-report-change--selected {
+    border-color: #3F7D74;
+}
+
+.ml-theme--dark .ml-report-check-row--success .ml-report-check-marker {
+    background-color: #5B9870;
+}
+
+.ml-theme--light .ml-report-check-row--success .ml-report-check-marker {
+    background-color: #4C8A61;
+}
+
+.ml-theme--dark .ml-report-check-row--success .ml-report-check-count {
+    color: #91C6A1;
+    border-color: #476852;
+    background-color: #29382F;
+}
+
+.ml-theme--light .ml-report-check-row--success .ml-report-check-count {
+    color: #326943;
+    border-color: #B8D2C0;
+    background-color: #EAF3EC;
+}
+
+.ml-theme--dark .ml-report-check-row--warning {
+    background-color: #332F28;
+}
+
+.ml-theme--light .ml-report-check-row--warning {
+    background-color: #FAF3E7;
+}
+
+.ml-theme--dark .ml-report-check-row--warning .ml-report-check-marker {
+    background-color: #BB8743;
+}
+
+.ml-theme--light .ml-report-check-row--warning .ml-report-check-marker {
+    background-color: #B4772C;
+}
+
+.ml-theme--dark .ml-report-check-row--warning .ml-report-check-title,
+.ml-theme--dark .ml-report-check-row--warning .ml-report-check-count {
+    color: #E0B87A;
+}
+
+.ml-theme--light .ml-report-check-row--warning .ml-report-check-title,
+.ml-theme--light .ml-report-check-row--warning .ml-report-check-count {
+    color: #76531F;
+}
+
+.ml-theme--dark .ml-report-check-row--warning .ml-report-check-count {
+    border-color: #6A583B;
+    background-color: #453827;
+}
+
+.ml-theme--light .ml-report-check-row--warning .ml-report-check-count {
+    border-color: #DDC59E;
+    background-color: #F5E9D4;
+}
+
+.ml-theme--dark .ml-report-check-row--critical {
+    background-color: #382A2D;
+}
+
+.ml-theme--light .ml-report-check-row--critical {
+    background-color: #F8EDEE;
+}
+
+.ml-theme--dark .ml-report-check-row--critical .ml-report-check-marker {
+    background-color: #B85D63;
+}
+
+.ml-theme--light .ml-report-check-row--critical .ml-report-check-marker {
+    background-color: #AE585D;
+}
+
+.ml-theme--dark .ml-report-check-row--critical .ml-report-check-title,
+.ml-theme--dark .ml-report-check-row--critical .ml-report-check-count {
+    color: #E5A0A5;
+}
+
+.ml-theme--light .ml-report-check-row--critical .ml-report-check-title,
+.ml-theme--light .ml-report-check-row--critical .ml-report-check-count {
+    color: #893E43;
+}
+
+.ml-theme--dark .ml-report-check-row--critical .ml-report-check-count {
+    border-color: #7C4B4E;
+    background-color: #472E32;
+}
+
+.ml-theme--light .ml-report-check-row--critical .ml-report-check-count {
+    border-color: #D6A7AA;
+    background-color: #F1DCDD;
+}
+
+.ml-theme--dark .ml-report-check-row--unchecked .ml-report-check-count {
+    color: #A4ABB4;
+    border-color: #505760;
+    background-color: #30343A;
+}
+
+.ml-theme--light .ml-report-check-row--unchecked .ml-report-check-count {
+    color: #687380;
+    border-color: #C4C9CF;
+    background-color: #ECEEF1;
+}
+
+.ml-theme--dark .ml-report-check-row--selected {
+    border-right-color: #6DA79E;
+}
+
+.ml-theme--light .ml-report-check-row--selected {
+    border-right-color: #3F7D74;
+}
+
+.ml-theme--dark .ml-report-details-item--critical {
+    color: #E5A0A5;
+    background-color: #3B292C;
+}
+
+.ml-theme--light .ml-report-details-item--critical {
+    color: #893E43;
+    background-color: #F8EDEE;
+}
+
+/* Warning action is used only when the user explicitly accepts incomplete data. */
+
+.ml-theme--dark .ml-button--warning {
+    color: #FFF9F0;
+    border-color: #8D6937;
+    background-color: #9B6E33;
+}
+
+.ml-theme--dark .ml-button--warning:hover {
+    background-color: #AA7B3B;
+}
+
+.ml-theme--dark .ml-button--warning:active {
+    background-color: #855E2B;
+}
+
+.ml-theme--light .ml-button--warning {
+    color: #FFFFFF;
+    border-color: #956323;
+    background-color: #A86F27;
+}
+
+.ml-theme--light .ml-button--warning:hover {
+    background-color: #B97C2E;
+}
+
+.ml-theme--light .ml-button--warning:active {
+    background-color: #945F20;
+}
+
+/* Destructive or explicit high-risk action */
+
+.ml-theme--dark .ml-button--danger {
+    color: #FFF8F8;
+    border-color: #7C4B4E;
+    background-color: #9D4F54;
+}
+
+.ml-theme--dark .ml-button--danger:hover {
+    background-color: #AD5B60;
+}
+
+.ml-theme--dark .ml-button--danger:active {
+    background-color: #874247;
+}
+
+.ml-theme--light .ml-button--danger {
+    color: #FFFFFF;
+    border-color: #A65357;
+    background-color: #AE585D;
+}
+
+.ml-theme--light .ml-button--danger:hover {
+    background-color: #B15B60;
+}
+
+.ml-theme--light .ml-button--danger:active {
+    background-color: #9E4F53;
+}

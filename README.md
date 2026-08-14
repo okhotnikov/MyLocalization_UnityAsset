@@ -40,6 +40,13 @@ Using .tgz archive
 - Runtime language switching
 - JSON-based localization files
 
+## Editor design
+
+The localization window and TextMeshPro target Inspector share the restrained
+**Lingua Teal** visual system. See [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) for the
+palette, typography, spacing, semantic color rules, and guidance for adapting
+the same interface foundation to another Unity plugin.
+
 ## Example
 
 ```csharp
