@@ -20,6 +20,7 @@ namespace MLoc
 
         [SerializeField] private List<MyLocalizationLink> _localizationLinks = new ();
         [SerializeField] private List<LanguageCode> _dictionaryLangCodes = new ();
+        [SerializeField] private List<SupportedLanguage> _supportedLanguages = new ();
         [SerializeField] private MyLocalizationDictionary _dictionary = new (LanguageCode.xx);
 
         [SerializeField] private string _credentialFilePath;
@@ -29,6 +30,7 @@ namespace MLoc
 
         private LanguageCode _runtimeLangCode = LanguageCode.xx;
         private Dictionary<string, string> _runtimeDictionary = new ();
+        private Newtonsoft.Json.Linq.JObject _dictionarySource;
 
         private bool _isLoaded = false;
         private bool _isSynced = false;
@@ -108,11 +110,14 @@ namespace MLoc
 
         public MyLocalizationDictionary Dictionary => _dictionary;
 
-        public IEnumerable<LanguageCode> DictionaryLangCodes => _dictionaryLangCodes ?? new List<LanguageCode>();
+        public IReadOnlyList<SupportedLanguage> SupportedLanguages =>
+            _supportedLanguages ?? (IReadOnlyList<SupportedLanguage>)Array.Empty<SupportedLanguage>();
 
-        public IEnumerable<string> DictionaryNames => _dictionaryLangCodes == null ? new List<string>() : _dictionaryLangCodes.Select(Settings.GetLanguageCodeString);
+        public IEnumerable<LanguageCode> DictionaryLangCodes => SupportedLanguages.Select(language => language.Code);
 
-        public IEnumerable<string> DictionarySystemNames => _dictionaryLangCodes == null ? new List<string>() : _dictionaryLangCodes.Select(p => Settings.GetSystemLanguage(p).ToString());
+        public IEnumerable<string> DictionaryNames => SupportedLanguages.Select(language => language.NativeName);
+
+        public IEnumerable<string> DictionarySystemNames => SupportedLanguages.Select(language => Settings.GetSystemLanguage(language.Code).ToString());
 
         public struct ReplaceNumberParamsArg
         {

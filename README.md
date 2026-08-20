@@ -72,6 +72,8 @@ public class Example : MonoBehaviour
 
 `SetLanguage` returns `false` if the requested language is absent from the dictionary and keeps the previous language active. The package accepts the legacy sheet codes `br`, `zhs`, and `zht` as aliases for `pt`, `zh_Hans`, and `zh_Hant`.
 
+`SupportedLanguages` exposes the dictionary languages in stable code order. Each item contains a `Code` and the native `NativeName` read from `language.name`. The legacy `DictionaryLangCodes` and `DictionaryNames` sequences follow the same order. Dictionaries supplied through `ApplyDictionary` remain the source for subsequent `SetLanguage` calls.
+
 ## License
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 

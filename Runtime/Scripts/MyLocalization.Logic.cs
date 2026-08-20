@@ -148,6 +148,7 @@ namespace MLoc
             }
 
             ApplyLangCodes(names);
+            _dictionarySource = dictionaryJObject;
 
             var activeLangCode = ActiveDictionaryLangCode;
             if (activeLangCode == LanguageCode.xx || !names.ContainsKey(activeLangCode))
@@ -169,6 +170,7 @@ namespace MLoc
 
             _localizationLinks = reloaded._localizationLinks;
             _dictionaryLangCodes = reloaded._dictionaryLangCodes;
+            _supportedLanguages = reloaded._supportedLanguages;
             _dictionary = reloaded._dictionary;
             _credentialFilePath = reloaded._credentialFilePath;
             _expandExternalSettings = reloaded._expandExternalSettings;
@@ -240,6 +242,7 @@ namespace MLoc
                 return;
 
             ApplyLangCodes(languageNames);
+            _dictionarySource = dictionaryJObject;
             if (activeLangCode == LanguageCode.xx || !languageNames.ContainsKey(activeLangCode))
                 activeLangCode = GetFallbackLanguageCode(languageNames.Keys);
 
@@ -258,18 +261,19 @@ namespace MLoc
                 return false;
             }
 
-            var dictionaryJObject = LoadDictionaryJson();
+            var dictionaryJObject = _dictionarySource ?? LoadDictionaryJson();
             if (dictionaryJObject == null)
                 return false;
 
             var languageNames = ReadLanguageNamesInDictionary(dictionaryJObject);
+            ApplyLangCodes(languageNames);
+            _dictionarySource = dictionaryJObject;
             if (!languageNames.ContainsKey(languageCode))
             {
                 Debug.LogWarning($"Language <{languageCode}> is not present in the localization dictionary.");
                 return false;
             }
 
-            ApplyLangCodes(languageNames);
             if (!TryApplyDictionary(dictionaryJObject, languageCode))
                 return false;
 
@@ -339,9 +343,14 @@ namespace MLoc
                 return;
             }
 
-            _dictionaryLangCodes = languageNames.Keys
-                .Where(langCode => langCode != LanguageCode.xx)
-                .Distinct()
+            _supportedLanguages = languageNames
+                .Where(pair => pair.Key != LanguageCode.xx)
+                .OrderBy(pair => Settings.GetLanguageCodeString(pair.Key), StringComparer.Ordinal)
+                .Select(pair => new SupportedLanguage(pair.Key, pair.Value))
+                .ToList();
+
+            _dictionaryLangCodes = _supportedLanguages
+                .Select(language => language.Code)
                 .ToList();
         }
 
@@ -368,6 +377,12 @@ namespace MLoc
             if (_dictionaryLangCodes == null)
             {
                 _dictionaryLangCodes = new List<LanguageCode>();
+                changed = true;
+            }
+
+            if (_supportedLanguages == null)
+            {
+                _supportedLanguages = new List<SupportedLanguage>();
                 changed = true;
             }
 
