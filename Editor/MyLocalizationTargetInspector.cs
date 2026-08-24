@@ -84,6 +84,11 @@ namespace MLoc.Editor
             ScheduleLocalizationRefresh();
         }
 
+        private void OnPreviewLanguageChanged(LanguageCode languageCode)
+        {
+            ScheduleLocalizationRefresh();
+        }
+
         private void ScheduleLocalizationRefresh()
         {
             if (_refreshScheduled)
@@ -123,7 +128,7 @@ namespace MLoc.Editor
         {
             var currentLocalization = MyLocalization.Instance;
             var currentDictionary = currentLocalization?.ActiveDictionary;
-            var currentLanguage = currentLocalization?.ActiveDictionaryLangCode ?? LanguageCode.xx;
+            var currentLanguage = GetDisplayedLanguage(currentLocalization);
             var currentPairCount = currentDictionary?.TranslatePairs?.Count ?? 0;
 
             if (!ReferenceEquals(_localization, currentLocalization) ||
@@ -138,7 +143,7 @@ namespace MLoc.Editor
         private void CaptureLocalizationState()
         {
             _displayedDictionary = _localization?.ActiveDictionary;
-            _displayedLanguage = _localization?.ActiveDictionaryLangCode ?? LanguageCode.xx;
+            _displayedLanguage = GetDisplayedLanguage(_localization);
             _displayedPairCount = _displayedDictionary?.TranslatePairs?.Count ?? 0;
         }
 
@@ -151,6 +156,7 @@ namespace MLoc.Editor
             {
                 _localization.OnDictionaryChanged -= OnDictionaryChanged;
                 _localization.OnLanguageChanged -= OnLanguageChanged;
+                _localization.OnPreviewLanguageChanged -= OnPreviewLanguageChanged;
             }
 
             _localization = localization;
@@ -158,6 +164,7 @@ namespace MLoc.Editor
             {
                 _localization.OnDictionaryChanged += OnDictionaryChanged;
                 _localization.OnLanguageChanged += OnLanguageChanged;
+                _localization.OnPreviewLanguageChanged += OnPreviewLanguageChanged;
             }
         }
 
@@ -190,8 +197,19 @@ namespace MLoc.Editor
                 return;
             }
 
-            var language = Settings.GetSystemLanguage(_localization.ActiveDictionaryLangCode).ToString();
-            _labelActiveDictionary.text = $"{language.ToUpperInvariant()} · ACTIVE";
+            var language = Settings.GetSystemLanguage(GetDisplayedLanguage(_localization)).ToString();
+            var mode = Application.isPlaying ? "RUNTIME" : "PREVIEW";
+            _labelActiveDictionary.text = $"{language.ToUpperInvariant()} · {mode}";
+        }
+
+        private static LanguageCode GetDisplayedLanguage(MyLocalization localization)
+        {
+            if (localization == null)
+                return LanguageCode.xx;
+
+            return Application.isPlaying
+                ? localization.ActiveDictionaryLangCode
+                : localization.PreviewLanguageCode;
         }
 
         private void UpdateTargetStatus(SerializedProperty targetProperty)

@@ -3,7 +3,7 @@
         <engine:VisualElement class="ml-card-heading">
             <engine:VisualElement class="ml-card-heading__copy">
                 <engine:Label text="Workspace" class="ml-card-title" />
-                <engine:Label text="Choose the language used in Play Mode or refresh the local dictionary." class="ml-card-subtitle" />
+                <engine:Label text="Choose the language shown in the editor. Play Mode keeps its runtime language." class="ml-card-subtitle" />
             </engine:VisualElement>
         </engine:VisualElement>
 

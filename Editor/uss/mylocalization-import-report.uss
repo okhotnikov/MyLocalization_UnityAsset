@@ -1,6 +1,7 @@
 /* Import report structure. Brand and semantic colors live in mylocalization-theme.uss. */
 
 .ml-import-report {
+    min-height: 0;
     flex-grow: 1;
     padding-top: 12px;
     padding-right: 14px;
@@ -322,8 +323,11 @@
 }
 
 .ml-report-details-card {
-    min-height: 112px;
+    min-height: 0;
+    height: 160px;
     flex-grow: 1;
+    flex-shrink: 1;
+    overflow: hidden;
     margin-top: 9px;
     padding-top: 8px;
     padding-right: 10px;
@@ -382,7 +386,10 @@
 }
 
 .ml-report-details-scroll {
+    min-height: 0;
     flex-grow: 1;
+    flex-shrink: 1;
+    overflow: hidden;
     margin-top: 4px;
 }
 

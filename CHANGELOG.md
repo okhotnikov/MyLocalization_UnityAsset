@@ -1,5 +1,6 @@
 # Changelog
 
+- feat(Editor): Separate editor preview language from the active runtime language
 - fix(Runtime): Preserve ordered native language names, expose supported languages, and keep external dictionary language switching consistent
 - feat(Editor): Add a stable severity-based Google Sheets import report with actionable issue details
 - feat(Editor): Add the Lingua Teal design system and reusable plugin theme architecture

@@ -31,7 +31,7 @@ namespace MLoc.Editor
 
         private VisualElement _settingsPanel;
 
-        private DropdownField _ddDictionarySelector;
+        private DropdownField _ddPreviewLanguageSelector;
         private Foldout _externalSettingsFoldout;
         private VisualElement _externalSettingsFoldoutView;
 
@@ -156,18 +156,18 @@ namespace MLoc.Editor
             var settingsContainer = panel.Query<VisualElement>(_uiName_settingsViewContainer).First();
             settingsContainer.Add(_settingsPanel);
 
-            _ddDictionarySelector = _settingsPanel.Query<DropdownField>(_uiName_dropdownDictionarySelector).First();
-            _ddDictionarySelector.RegisterValueChangedCallback(chEvent =>
+            _ddPreviewLanguageSelector = _settingsPanel.Query<DropdownField>(_uiName_dropdownDictionarySelector).First();
+            _ddPreviewLanguageSelector.RegisterValueChangedCallback(chEvent =>
             {
                 if (!Enum.TryParse(chEvent.newValue, out SystemLanguage systemLanguage) ||
-                    !localization.SetLanguage(systemLanguage))
+                    !localization.SetPreviewLanguage(systemLanguage))
                 {
-                    Debug.LogWarning($"Unable to switch localization to <{chEvent.newValue}>.");
+                    Debug.LogWarning($"Unable to switch the preview language to <{chEvent.newValue}>.");
                     UpdateDictionarySelector(localization);
                     return;
                 }
 
-                var msg = $"Dictionary Changed: {chEvent.newValue}";
+                var msg = $"Preview language changed: {chEvent.newValue}";
                 SaveChanges(msg);
             });
 
@@ -735,10 +735,10 @@ namespace MLoc.Editor
         private void UpdateDictionarySelector(MyLocalization localization)
         {
             var names = localization.DictionarySystemNames.ToList();
-            _ddDictionarySelector.choices = names;
+            _ddPreviewLanguageSelector.choices = names;
 
-            var activeDictionaryName = Settings.GetSystemLanguage(localization.ActiveDictionary.LangCode).ToString();
-            _ddDictionarySelector.SetValueWithoutNotify(activeDictionaryName);
+            var previewLanguageName = Settings.GetSystemLanguage(localization.PreviewLanguageCode).ToString();
+            _ddPreviewLanguageSelector.SetValueWithoutNotify(previewLanguageName);
         }
 
         private void SaveChanges(string msg)

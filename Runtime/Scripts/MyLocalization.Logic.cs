@@ -176,6 +176,7 @@ namespace MLoc
             _expandExternalSettings = reloaded._expandExternalSettings;
             _logsEnabled = reloaded._logsEnabled;
             _inverseSorting = reloaded._inverseSorting;
+            _previewLanguageCode = reloaded._previewLanguageCode;
             _isLoaded = true;
             _isSynced = false;
             Sync();
@@ -211,6 +212,25 @@ namespace MLoc
         private void NotifyLanguageChanged(MyLocalizationDictionary dictionary)
         {
             NotifySubscribers(OnLanguageChanged, dictionary);
+        }
+
+        private void NotifyPreviewLanguageChanged(LanguageCode languageCode)
+        {
+            var subscribers = OnPreviewLanguageChanged;
+            if (subscribers == null)
+                return;
+
+            foreach (Action<LanguageCode> subscriber in subscribers.GetInvocationList())
+            {
+                try
+                {
+                    subscriber(languageCode);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception);
+                }
+            }
         }
 
         private static void NotifySubscribers(Action<MyLocalizationDictionary> subscribers, MyLocalizationDictionary dictionary)
@@ -283,6 +303,37 @@ namespace MLoc
         }
 
         public bool SetLanguage(SystemLanguage language) => SetLanguage(Settings.GetLanguageCode(language));
+
+        public bool SetPreviewLanguage(LanguageCode languageCode)
+        {
+            if (languageCode == LanguageCode.xx)
+            {
+                Debug.LogWarning("Unknown is not a selectable preview language.");
+                return false;
+            }
+
+            var dictionaryJObject = _dictionarySource ?? LoadDictionaryJson();
+            if (dictionaryJObject == null)
+                return false;
+
+            var languageNames = ReadLanguageNamesInDictionary(dictionaryJObject);
+            if (!languageNames.ContainsKey(languageCode))
+            {
+                Debug.LogWarning($"Preview language <{languageCode}> is not present in the localization dictionary.");
+                return false;
+            }
+
+            _dictionarySource = dictionaryJObject;
+            if (_previewLanguageCode == languageCode)
+                return true;
+
+            _previewLanguageCode = languageCode;
+            NotifyPreviewLanguageChanged(languageCode);
+            return true;
+        }
+
+        public bool SetPreviewLanguage(SystemLanguage language) =>
+            SetPreviewLanguage(Settings.GetLanguageCode(language));
 
         private bool TryApplyDictionary(JObject dictionaryJObject, LanguageCode languageCode)
         {
@@ -442,6 +493,25 @@ namespace MLoc
 
             result = null;
             return false;
+        }
+
+        public bool TryGet(LanguageCode languageCode, string key, out string result)
+        {
+            result = null;
+            if (languageCode == LanguageCode.xx || string.IsNullOrEmpty(key))
+                return false;
+
+            var dictionaryJObject = _dictionarySource ?? LoadDictionaryJson();
+            if (dictionaryJObject?[key] is not JObject)
+                return false;
+
+            _dictionarySource = dictionaryJObject;
+            result = GetTranslationValueRecursive(
+                languageCode,
+                key,
+                dictionaryJObject,
+                new HashSet<string>(StringComparer.Ordinal));
+            return true;
         }
 
         public string ReplaceNumberParams(string content, string defaultFormat, params ReplaceNumberParamsArg[] args)

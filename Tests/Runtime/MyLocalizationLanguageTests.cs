@@ -69,5 +69,23 @@ namespace MLoc.Tests
             Assert.That(_localization.SetLanguage(LanguageCode.ru), Is.False);
             Assert.That(_localization.ActiveDictionaryLangCode, Is.EqualTo(LanguageCode.en));
         }
+
+        [Test]
+        public void SetPreviewLanguage_DoesNotChangeActiveRuntimeDictionary()
+        {
+            var notificationCount = 0;
+            _localization.OnPreviewLanguageChanged += _ => notificationCount++;
+
+            var changed = _localization.SetPreviewLanguage(LanguageCode.es);
+
+            Assert.That(changed, Is.True);
+            Assert.That(_localization.PreviewLanguageCode, Is.EqualTo(LanguageCode.es));
+            Assert.That(_localization.ActiveDictionaryLangCode, Is.EqualTo(LanguageCode.en));
+            Assert.That(_localization.TryGet("greeting", out var activeGreeting), Is.True);
+            Assert.That(activeGreeting, Is.EqualTo("Hello"));
+            Assert.That(_localization.TryGet(LanguageCode.es, "greeting", out var previewGreeting), Is.True);
+            Assert.That(previewGreeting, Is.EqualTo("Hola"));
+            Assert.That(notificationCount, Is.EqualTo(1));
+        }
     }
 }

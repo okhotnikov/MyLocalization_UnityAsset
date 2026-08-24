@@ -61,6 +61,7 @@ namespace MLoc.Targets
             _subscribedLocalization = MyLocalization.Instance;
             _subscribedLocalization.OnDictionaryChanged += UpdateLocalization;
             _subscribedLocalization.OnLanguageChanged += UpdateLocalization;
+            _subscribedLocalization.OnPreviewLanguageChanged += UpdatePreviewLocalization;
         }
 
         protected virtual void DisableInternal()
@@ -70,6 +71,7 @@ namespace MLoc.Targets
 
             _subscribedLocalization.OnDictionaryChanged -= UpdateLocalization;
             _subscribedLocalization.OnLanguageChanged -= UpdateLocalization;
+            _subscribedLocalization.OnPreviewLanguageChanged -= UpdatePreviewLocalization;
             _subscribedLocalization = null;
         }
 
@@ -78,16 +80,13 @@ namespace MLoc.Targets
             RefreshLocalization();
         }
 
-        public bool RefreshLocalization()
+        private void UpdatePreviewLocalization(LanguageCode languageCode)
         {
-            var updated = TryUpdateLocalization(out _);
-            if (!updated)
-                return false;
-
-            SetDirty();
-            RecordPrefabInstancePropertyModifications();
-            return true;
+            if (!Application.isPlaying)
+                RefreshLocalization();
         }
+
+        public bool RefreshLocalization() => TryUpdateLocalization(out _);
 
         protected virtual bool TryUpdateLocalization(out string newLocalizedText)
         {
@@ -98,7 +97,15 @@ namespace MLoc.Targets
                 return false;
             }
 
-            if (!MyLocalization.Instance.TryGet(_data.TagGuid, out var localizedText))
+            var localization = MyLocalization.Instance;
+#if UNITY_EDITOR
+            var found = Application.isPlaying
+                ? localization.TryGet(_data.TagGuid, out var localizedText)
+                : localization.TryGet(localization.PreviewLanguageCode, _data.TagGuid, out localizedText);
+#else
+            var found = localization.TryGet(_data.TagGuid, out var localizedText);
+#endif
+            if (!found)
             {
                 Debug.LogError($"Localized text with GUID='{_data.TagGuid}' not found in database", this);
                 return false;
@@ -113,43 +120,5 @@ namespace MLoc.Targets
         protected abstract string GetBaseText();
 
         protected abstract void SetLocalizedText(string value);
-
-        private void SetDirty()
-        {
-            if (Application.isPlaying)
-                return;
-
-            SetDirty(this);
-            SetDirty(Target);
-        }
-
-        private void RecordPrefabInstancePropertyModifications()
-        {
-            if (Application.isPlaying)
-                return;
-
-            RecordPrefabInstancePropertyModifications(this);
-            RecordPrefabInstancePropertyModifications(Target);
-        }
-
-        private void SetDirty(UnityEngine.Object obj)
-        {
-            if (obj == null)
-                return;
-
-#if UNITY_EDITOR
-            UnityEditor.EditorUtility.SetDirty(obj);
-#endif
-        }
-
-        private void RecordPrefabInstancePropertyModifications(UnityEngine.Object obj)
-        {
-            if (obj == null)
-                return;
-
-#if UNITY_EDITOR
-            UnityEditor.PrefabUtility.RecordPrefabInstancePropertyModifications(obj);
-#endif
-        }
     }
 }

@@ -27,6 +27,7 @@ namespace MLoc
         [SerializeField] private bool _expandExternalSettings;
         [SerializeField] private bool _logsEnabled;
         [SerializeField] private bool _inverseSorting;
+        [SerializeField] private LanguageCode _previewLanguageCode = LanguageCode.en;
 
         private LanguageCode _runtimeLangCode = LanguageCode.xx;
         private Dictionary<string, string> _runtimeDictionary = new ();
@@ -37,6 +38,7 @@ namespace MLoc
 
         public event Action<MyLocalizationDictionary> OnDictionaryChanged;
         public event Action<MyLocalizationDictionary> OnLanguageChanged;
+        public event Action<LanguageCode> OnPreviewLanguageChanged;
 
         private static MyLocalization _instance;
 
@@ -89,6 +91,8 @@ namespace MLoc
         }
 
         public MyLocalizationDictionary ActiveDictionary => _dictionary;
+
+        public LanguageCode PreviewLanguageCode => _previewLanguageCode;
 
         public string CredentialFilePath
         {
