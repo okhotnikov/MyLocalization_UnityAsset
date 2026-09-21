@@ -1,6 +1,7 @@
 namespace MLoc.Tests
 {
     using System.Linq;
+    using System.Text;
     using Newtonsoft.Json.Linq;
     using NUnit.Framework;
     using UnityEngine;
@@ -80,6 +81,90 @@ namespace MLoc.Tests
 
             Assert.That(_localization.SetLanguage(LanguageCode.en), Is.True);
             Assert.That(notificationCount, Is.Zero);
+        }
+
+        [Test]
+        public void TryApplyDictionary_ReplacesRuntimeDictionaryAndRefreshesSubscribers()
+        {
+            const string updatedJson = @"{
+                'language.name': { 'en': 'English', 'es': 'Español' },
+                'greeting': { 'en': 'Updated', 'es': 'Actualizado' }
+            }";
+            var notificationCount = 0;
+            _localization.OnDictionaryChanged += _ => notificationCount++;
+
+            var applied = _localization.TryApplyDictionary(
+                Encoding.UTF8.GetBytes(updatedJson),
+                LanguageCode.es,
+                out var result);
+
+            Assert.That(applied, Is.True);
+            Assert.That(result.Success, Is.True);
+            Assert.That(result.AppliedLanguage, Is.EqualTo(LanguageCode.es));
+            Assert.That(result.EntryCount, Is.EqualTo(2));
+            Assert.That(result.Errors, Is.Empty);
+            Assert.That(notificationCount, Is.EqualTo(1));
+            Assert.That(_localization.ActiveDictionaryLangCode, Is.EqualTo(LanguageCode.es));
+            Assert.That(_localization.TryGet("greeting", out var greeting), Is.True);
+            Assert.That(greeting, Is.EqualTo("Actualizado"));
+        }
+
+        [Test]
+        public void TryApplyDictionary_InvalidUpdateKeepsCurrentRuntimeDictionary()
+        {
+            const string invalidJson = @"{
+                'language.name': { 'en': 'English' },
+                'broken': { 'en': '$missing' }
+            }";
+            var notificationCount = 0;
+            _localization.OnDictionaryChanged += _ => notificationCount++;
+
+            var applied = _localization.TryApplyDictionary(
+                invalidJson,
+                LanguageCode.en,
+                out var result);
+
+            Assert.That(applied, Is.False);
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.Errors, Is.Not.Empty);
+            Assert.That(notificationCount, Is.Zero);
+            Assert.That(_localization.ActiveDictionaryLangCode, Is.EqualTo(LanguageCode.en));
+            Assert.That(_localization.TryGet("greeting", out var greeting), Is.True);
+            Assert.That(greeting, Is.EqualTo("Hello"));
+            CollectionAssert.AreEqual(
+                new[] { "English", "Español" },
+                _localization.DictionaryNames.ToArray());
+        }
+
+        [Test]
+        public void TryApplyDictionary_UnsupportedRequestedLanguageKeepsCurrentDictionary()
+        {
+            const string downloadedJson = @"{
+                'language.name': { 'en': 'English', 'es': 'Español' },
+                'greeting': { 'en': 'Updated', 'es': 'Actualizado' }
+            }";
+
+            var applied = _localization.TryApplyDictionary(
+                downloadedJson,
+                LanguageCode.ru,
+                out var result);
+
+            Assert.That(applied, Is.False);
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.Errors, Has.Some.Contains("Language <ru>"));
+            Assert.That(_localization.ActiveDictionaryLangCode, Is.EqualTo(LanguageCode.en));
+            Assert.That(_localization.TryGet("greeting", out var greeting), Is.True);
+            Assert.That(greeting, Is.EqualTo("Hello"));
+        }
+
+        [Test]
+        public void RefreshLocalization_NotifiesSubscribersOnce()
+        {
+            var notificationCount = 0;
+            _localization.OnDictionaryChanged += _ => notificationCount++;
+
+            Assert.That(_localization.RefreshLocalization(), Is.True);
+            Assert.That(notificationCount, Is.EqualTo(1));
         }
 
         [Test]

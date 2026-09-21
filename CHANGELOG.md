@@ -1,5 +1,6 @@
 # Changelog
 
+- feat(Runtime): Atomically validate, replace and refresh downloaded localization dictionaries
 - fix(Runtime): Use one localization asset and keep Google credentials in editor-only UserSettings
 - feat(Editor): Separate editor preview language from the active runtime language
 - fix(Runtime): Preserve ordered native language names, expose supported languages, and keep external dictionary language switching consistent

@@ -76,6 +76,63 @@ public class Example : MonoBehaviour
 
 The Google service-account file defaults to `UserSettings/MyLocalization/credentials.json`. `UserSettings` is editor-only, ignored by the standard Unity `.gitignore`, and never included in a player build. MyLocalization rejects credentials in distributable project folders and also stops a build if a legacy credentials file is found under `Assets`. The full dictionary is loaded only during initial synchronization or a language switch; player lookups use the in-memory dictionary for the selected language.
 
+## Runtime dictionary updates
+
+Downloading, authorization, retries, version checks and server-specific logic belong to the client application. After downloading a complete localization JSON file, pass its bytes to MyLocalization on the Unity main thread:
+
+```csharp
+using MLoc;
+using UnityEngine;
+
+public static class RuntimeLocalizationUpdater
+{
+    public static bool ApplyDownloadedDictionary(byte[] jsonBytes, LanguageCode languageCode)
+    {
+        var localization = MyLocalization.Instance;
+        if (localization.TryApplyDictionary(jsonBytes, languageCode, out var result))
+        {
+            Debug.Log($"Applied {result.EntryCount} localization entries for {result.AppliedLanguage}.");
+            return true;
+        }
+
+        foreach (var error in result.Errors)
+            Debug.LogError(error);
+
+        return false;
+    }
+}
+```
+
+Application is atomic: invalid JSON, a missing `language.name`, an unsupported requested language, broken references and cyclic references leave the currently active dictionary unchanged. A successful application invokes `OnDictionaryChanged` once, so enabled localization targets refresh automatically. `RefreshLocalization()` can be used to notify subscribers again without replacing the dictionary.
+
+The downloaded payload does not have to contain every product language. A server may return one lightweight payload for the selected language. Keep that language and `en` in `language.name`, and include `en` values for entries that need an English fallback:
+
+```json
+{
+  "language.name": { "en": "English", "es": "Español" },
+  "menu.play": { "en": "Play", "es": "Jugar" },
+  "menu.quit": { "en": "Quit" }
+}
+```
+
+For a later language switch, download that language's payload and call `TryApplyDictionary` again with its code. `result.Warnings` reports missing translations that used a fallback or placeholder; warnings do not prevent an otherwise valid update.
+
+The package deliberately does not retain the source downloaded JSON after applying it. Cache a validated payload in `Application.persistentDataPath` if it must survive an application restart:
+
+```csharp
+var bytes = System.IO.File.ReadAllBytes(cachedSpanishDictionaryPath);
+MyLocalization.Instance.TryApplyDictionary(bytes, LanguageCode.es, out var result);
+```
+
+Recommended update sequence:
+
+1. Download to a temporary location.
+2. Verify the expected SHA-256 hash or a digital signature supplied by your backend.
+3. Call `TryApplyDictionary` to validate and apply the data.
+4. Only after validation succeeds, atomically replace the cached file in `Application.persistentDataPath`.
+
+HTTPS protects transport. If localization content is security-sensitive, verify a digital signature as well. Keep the private signing key on the server and embed only the public verification key in the client.
+
 ## License
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 

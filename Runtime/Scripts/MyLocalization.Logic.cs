@@ -177,6 +177,15 @@ namespace MLoc
             NotifySubscribers(OnDictionaryChanged, dictionary);
         }
 
+        public bool RefreshLocalization()
+        {
+            if (!_isSynced || _dictionary == null)
+                return false;
+
+            NotifyDictionaryChanged(_dictionary);
+            return true;
+        }
+
         private void NotifyLanguageChanged(MyLocalizationDictionary dictionary)
         {
             NotifySubscribers(OnLanguageChanged, dictionary);
@@ -224,23 +233,304 @@ namespace MLoc
             if (dictionaryJObject == null)
                 throw new ArgumentNullException(nameof(dictionaryJObject));
 
-            var activeLangCode = ActiveDictionaryLangCode;
-            var languageNames = ReadLanguageNamesInDictionary(dictionaryJObject);
-            if (languageNames.Count == 0)
+            var requestedLanguage = ActiveDictionaryLangCode;
+            if (TryApplyPreparedDictionary(
+                    dictionaryJObject,
+                    requestedLanguage,
+                    false,
+                    true,
+                    out var result))
                 return;
 
-            ApplyLangCodes(languageNames);
-            _dictionarySource = dictionaryJObject;
-            if (activeLangCode == LanguageCode.xx || !languageNames.ContainsKey(activeLangCode))
-                activeLangCode = GetFallbackLanguageCode(languageNames.Keys);
+            foreach (var error in result.Errors)
+                Debug.LogError($"Unable to apply localization dictionary: {error}");
+        }
 
-            if (!TryApplyDictionary(dictionaryJObject, activeLangCode))
-                return;
+        public bool TryApplyDictionary(
+            byte[] dictionaryBytes,
+            LanguageCode languageCode,
+            out LocalizationApplyResult result)
+        {
+            if (dictionaryBytes == null || dictionaryBytes.Length == 0)
+            {
+                result = CreateFailedApplyResult(languageCode, "Localization dictionary is empty.");
+                return false;
+            }
 
+            return TryApplyDictionary(Encoding.UTF8.GetString(dictionaryBytes), languageCode, out result);
+        }
+
+        public bool TryApplyDictionary(
+            byte[] dictionaryBytes,
+            out LocalizationApplyResult result)
+        {
+            var languageCode = ActiveDictionaryLangCode;
+            if (dictionaryBytes == null || dictionaryBytes.Length == 0)
+            {
+                result = CreateFailedApplyResult(languageCode, "Localization dictionary is empty.");
+                return false;
+            }
+
+            return TryApplyDownloadedDictionary(
+                Encoding.UTF8.GetString(dictionaryBytes),
+                languageCode,
+                false,
+                out result);
+        }
+
+        public bool TryApplyDictionary(
+            string dictionaryJson,
+            LanguageCode languageCode,
+            out LocalizationApplyResult result) =>
+            TryApplyDownloadedDictionary(dictionaryJson, languageCode, true, out result);
+
+        public bool TryApplyDictionary(
+            string dictionaryJson,
+            out LocalizationApplyResult result) =>
+            TryApplyDownloadedDictionary(dictionaryJson, ActiveDictionaryLangCode, false, out result);
+
+        private bool TryApplyDownloadedDictionary(
+            string dictionaryJson,
+            LanguageCode requestedLanguage,
+            bool requireRequestedLanguage,
+            out LocalizationApplyResult result)
+        {
+            if (string.IsNullOrWhiteSpace(dictionaryJson))
+            {
+                result = CreateFailedApplyResult(requestedLanguage, "Localization dictionary is empty.");
+                return false;
+            }
+
+            JObject dictionaryJObject;
+            try
+            {
+                dictionaryJObject = JObject.Parse(dictionaryJson);
+            }
+            catch (Exception exception)
+            {
+                result = CreateFailedApplyResult(
+                    requestedLanguage,
+                    $"Localization dictionary contains invalid JSON: {exception.Message}");
+                return false;
+            }
+
+            return TryApplyPreparedDictionary(
+                dictionaryJObject,
+                requestedLanguage,
+                requireRequestedLanguage,
+                false,
+                out result);
+        }
+
+        private bool TryApplyPreparedDictionary(
+            JObject dictionaryJObject,
+            LanguageCode requestedLanguage,
+            bool requireRequestedLanguage,
+            bool retainSource,
+            out LocalizationApplyResult result)
+        {
+            var errors = new List<string>();
+            var warnings = new List<string>();
+            var languageNames = ReadLanguageNamesForApply(dictionaryJObject, errors, warnings);
+
+            var languageCode = requestedLanguage;
+            if (languageCode == LanguageCode.xx || !languageNames.ContainsKey(languageCode))
+            {
+                if (requireRequestedLanguage)
+                {
+                    AddUnique(errors, $"Language <{requestedLanguage}> is not present in language.name.");
+                }
+                else if (languageNames.Count > 0)
+                {
+                    languageCode = GetFallbackLanguageCode(languageNames.Keys);
+                }
+            }
+
+            var dictionary = new MyLocalizationDictionary(languageCode);
+            var runtimeDictionary = new Dictionary<string, string>();
+            var localizationLinks = new List<MyLocalizationLink>();
+
+            if (dictionaryJObject == null || !dictionaryJObject.Properties().Any())
+                AddUnique(errors, "Localization dictionary has no entries.");
+
+            if (errors.Count == 0)
+            {
+                foreach (var token in dictionaryJObject)
+                {
+                    if (token.Value is not JObject)
+                    {
+                        AddUnique(errors, $"Localization key <{token.Key}> must contain a language object.");
+                        continue;
+                    }
+
+                    var translation = ResolveTranslationForApply(
+                        languageCode,
+                        token.Key,
+                        dictionaryJObject,
+                        new HashSet<string>(StringComparer.Ordinal),
+                        errors,
+                        warnings);
+
+                    dictionary.AddTranslatePair(new MyTranslatePair(token.Key, translation));
+                    runtimeDictionary[token.Key] = translation;
+                    localizationLinks.Add(new MyLocalizationLink(token.Key));
+                }
+            }
+
+            if (runtimeDictionary.Count == 0)
+                AddUnique(errors, "Localization dictionary has no valid translation entries.");
+
+            if (errors.Count > 0)
+            {
+                result = new LocalizationApplyResult(
+                    false,
+                    requestedLanguage,
+                    LanguageCode.xx,
+                    0,
+                    errors,
+                    warnings);
+                return false;
+            }
+
+            var supportedLanguages = languageNames
+                .Where(pair => pair.Key != LanguageCode.xx)
+                .OrderBy(pair => Settings.GetLanguageCodeString(pair.Key), StringComparer.Ordinal)
+                .Select(pair => new SupportedLanguage(pair.Key, pair.Value))
+                .ToList();
+
+            _dictionary = dictionary;
+            _runtimeDictionary = runtimeDictionary;
+            _runtimeLangCode = languageCode;
+            _localizationLinks = localizationLinks;
+            _supportedLanguages = supportedLanguages;
+            _dictionaryLangCodes = supportedLanguages.Select(language => language.Code).ToList();
+            _dictionarySource = retainSource ? dictionaryJObject : null;
             _isSynced = true;
             _isLoaded = true;
             _initializationAttempted = true;
+
+            result = new LocalizationApplyResult(
+                true,
+                requestedLanguage,
+                languageCode,
+                runtimeDictionary.Count,
+                errors,
+                warnings);
             NotifyDictionaryChanged(_dictionary);
+            return true;
+        }
+
+        private static Dictionary<LanguageCode, string> ReadLanguageNamesForApply(
+            JObject dictionaryJObject,
+            List<string> errors,
+            List<string> warnings)
+        {
+            var languageNames = new Dictionary<LanguageCode, string>();
+            if (dictionaryJObject?["language.name"] is not JObject languageNameObject)
+            {
+                AddUnique(errors, "Required localization key <language.name> is missing or invalid.");
+                return languageNames;
+            }
+
+            foreach (var property in languageNameObject.Properties().OrderBy(property => property.Name, StringComparer.Ordinal))
+            {
+                if (!Settings.TryParseLanguageCode(property.Name, out var languageCode))
+                {
+                    AddUnique(warnings, $"Unsupported language code <{property.Name}> in language.name was ignored.");
+                    continue;
+                }
+
+                if (property.Value.Type != JTokenType.String || string.IsNullOrWhiteSpace(property.Value.ToString()))
+                {
+                    AddUnique(errors, $"Native name for language <{property.Name}> must be a non-empty string.");
+                    continue;
+                }
+
+                if (languageNames.ContainsKey(languageCode))
+                    AddUnique(warnings, $"Multiple language.name entries map to <{languageCode}>; the last entry is used.");
+
+                languageNames[languageCode] = property.Value.ToString();
+            }
+
+            if (languageNames.Count == 0)
+                AddUnique(errors, "language.name contains no supported languages.");
+
+            return languageNames;
+        }
+
+        private static string ResolveTranslationForApply(
+            LanguageCode languageCode,
+            string key,
+            JObject dictionaryJObject,
+            HashSet<string> visitedKeys,
+            List<string> errors,
+            List<string> warnings)
+        {
+            if (!visitedKeys.Add(key))
+            {
+                AddUnique(errors, $"Cyclic localization reference detected for key <{key}>.");
+                return $"#{key}#";
+            }
+
+            if (dictionaryJObject[key] is not JObject valueObject)
+            {
+                AddUnique(errors, $"Localization key <{key}> must contain a language object.");
+                return $"#{key}#";
+            }
+
+            TryGetTranslationValueExact(valueObject, Settings.EnglishCodeString, out var englishValue);
+            if (!string.IsNullOrEmpty(englishValue) && englishValue.StartsWith("$", StringComparison.Ordinal))
+            {
+                var nestedKey = englishValue.Substring(1);
+                if (string.IsNullOrWhiteSpace(nestedKey) || dictionaryJObject[nestedKey] == null)
+                {
+                    AddUnique(errors, $"Localization reference <{key}> points to missing key <{nestedKey}>.");
+                    return $"#{key}#";
+                }
+
+                return ResolveTranslationForApply(
+                    languageCode,
+                    nestedKey,
+                    dictionaryJObject,
+                    visitedKeys,
+                    errors,
+                    warnings);
+            }
+
+            foreach (var languageKey in Settings.GetDictionaryLanguageKeys(languageCode))
+            {
+                if (TryGetTranslationValueExact(valueObject, languageKey, out var localizedValue) &&
+                    !string.IsNullOrEmpty(localizedValue))
+                {
+                    return localizedValue;
+                }
+            }
+
+            if (languageCode != LanguageCode.en && !string.IsNullOrEmpty(englishValue))
+            {
+                AddUnique(warnings, $"Missing {languageCode} translation for key <{key}>; English fallback is used.");
+                return englishValue;
+            }
+
+            AddUnique(warnings, $"Missing {languageCode} translation for key <{key}>.");
+            return $"#{key}#";
+        }
+
+        private static LocalizationApplyResult CreateFailedApplyResult(
+            LanguageCode requestedLanguage,
+            string error) =>
+            new (
+                false,
+                requestedLanguage,
+                LanguageCode.xx,
+                0,
+                new[] { error },
+                Array.Empty<string>());
+
+        private static void AddUnique(List<string> messages, string message)
+        {
+            if (!messages.Contains(message))
+                messages.Add(message);
         }
 
         public bool SetLanguage(LanguageCode languageCode)
