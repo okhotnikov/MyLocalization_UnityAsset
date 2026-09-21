@@ -5,18 +5,6 @@ namespace MLoc.Utils
 
     public static class FileUtils
     {
-        public static string LoadResourceAsString(string resourceFileName, string filePath)
-        {
-#if UNITY_EDITOR
-            if (Application.isPlaying)
-                return Resources.Load<TextAsset>(resourceFileName)?.text;
-
-            return File.Exists(filePath) ? File.ReadAllText(filePath) : null;
-#else
-            return Resources.Load<TextAsset>(resourceFileName)?.text;
-#endif
-        }
-
         public static byte[] LoadResourceAsBytes(string resourceFileName, string filePath)
         {
 #if UNITY_EDITOR
@@ -37,7 +25,11 @@ namespace MLoc.Utils
 
         private static byte[] LoadResourceBytes(string resourceFileName)
         {
-            var bytes = Resources.Load<TextAsset>(resourceFileName)?.bytes;
+            var resource = Resources.Load<TextAsset>(resourceFileName);
+            var bytes = resource?.bytes;
+            if (resource != null)
+                Resources.UnloadAsset(resource);
+
             if (bytes == null)
                 Debug.LogWarning($"{resourceFileName} not found or empty.");
 

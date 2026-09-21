@@ -7,6 +7,7 @@ namespace MLoc.Services
     using Google.Apis.Auth.OAuth2;
     using Google.Apis.Services;
     using Google.Apis.Sheets.v4;
+    using MLoc.Editor;
     using Newtonsoft.Json.Linq;
     using UnityEngine;
 
@@ -112,21 +113,15 @@ namespace MLoc.Services
 
         private static string GetCredentialsPath()
         {
-            var configuredPath = MyLocalization.Instance.CredentialFilePath;
-            if (string.IsNullOrWhiteSpace(configuredPath))
-                configuredPath = Settings.BaseCredentialFilePath;
-
-            if (Path.IsPathRooted(configuredPath))
-                return configuredPath;
-
-            var normalizedPath = configuredPath.Replace('\\', '/');
-            if (normalizedPath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+            var credentialsPath = MyLocalizationEditorSettings.instance.ResolvedCredentialFilePath;
+            if (!MyLocalizationEditorSettings.IsSafeCredentialPath(credentialsPath))
             {
-                var projectPath = Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath;
-                return Path.Combine(projectPath, normalizedPath);
+                throw new InvalidOperationException(
+                    $"Credentials must be stored in UserSettings or outside the project so they cannot be distributed. " +
+                    $"Use {MyLocalizationEditorSettings.DefaultCredentialFilePath}.");
             }
 
-            return Path.Combine(Application.dataPath, normalizedPath);
+            return credentialsPath;
         }
     }
 }

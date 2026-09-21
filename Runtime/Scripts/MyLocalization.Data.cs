@@ -18,16 +18,11 @@ namespace MLoc
             { "%", (x, y) => (x / y) * 100 }
         };
 
-        [SerializeField] private List<MyLocalizationLink> _localizationLinks = new ();
-        [SerializeField] private List<LanguageCode> _dictionaryLangCodes = new ();
-        [SerializeField] private List<SupportedLanguage> _supportedLanguages = new ();
-        [SerializeField] private MyLocalizationDictionary _dictionary = new (LanguageCode.xx);
-
-        [SerializeField] private string _credentialFilePath;
-        [SerializeField] private bool _expandExternalSettings;
-        [SerializeField] private bool _logsEnabled;
-        [SerializeField] private bool _inverseSorting;
-        [SerializeField] private LanguageCode _previewLanguageCode = LanguageCode.en;
+        private List<MyLocalizationLink> _localizationLinks = new ();
+        private List<LanguageCode> _dictionaryLangCodes = new ();
+        private List<SupportedLanguage> _supportedLanguages = new ();
+        private MyLocalizationDictionary _dictionary = new (LanguageCode.xx);
+        private LanguageCode _previewLanguageCode = LanguageCode.en;
 
         private LanguageCode _runtimeLangCode = LanguageCode.xx;
         private Dictionary<string, string> _runtimeDictionary = new ();
@@ -35,6 +30,7 @@ namespace MLoc
 
         private bool _isLoaded = false;
         private bool _isSynced = false;
+        private bool _initializationAttempted = false;
 
         public event Action<MyLocalizationDictionary> OnDictionaryChanged;
         public event Action<MyLocalizationDictionary> OnLanguageChanged;
@@ -48,24 +44,8 @@ namespace MLoc
             {
                 _instance ??= CreateEmptyLocalization();
 
-                if (!_instance.IsLoaded)
-                {
-                    var loc = Load();
-                    if (loc != null)
-                    {
-                        _instance = loc;
-                    }
-                }
-
-                if (_instance.IsLoaded && !_instance.IsSynced)
-                {
+                if (!_instance._initializationAttempted)
                     _instance.Sync();
-
-                    if (Application.isPlaying)
-                    {
-                        _instance.ConvertToRuntimeMode();
-                    }
-                }
 
                 if (_instance == null)
                 {
@@ -93,24 +73,6 @@ namespace MLoc
         public MyLocalizationDictionary ActiveDictionary => _dictionary;
 
         public LanguageCode PreviewLanguageCode => _previewLanguageCode;
-
-        public string CredentialFilePath
-        {
-            get => _credentialFilePath;
-            set => _credentialFilePath = value;
-        }
-
-        public bool ExpandExternalSettings
-        {
-            get => _expandExternalSettings;
-            set => _expandExternalSettings = value;
-        }
-
-        public bool LogsEnabled
-        {
-            get => _logsEnabled;
-            set => _logsEnabled = value;
-        }
 
         public MyLocalizationDictionary Dictionary => _dictionary;
 

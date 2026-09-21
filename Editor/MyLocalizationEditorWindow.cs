@@ -64,6 +64,10 @@ namespace MLoc.Editor
             rootVisualElement.Clear();
 
             var localization = MyLocalization.Instance;
+            var editorSettings = MyLocalizationEditorSettings.instance;
+            if (localization.IsSynced)
+                localization.SetPreviewLanguage(editorSettings.PreviewLanguageCode);
+
             var mainContainer = _mainViewContainerAsset.Instantiate();
             var mainRoot = mainContainer.Query<VisualElement>("mainContainer").First();
             mainRoot?.AddToClassList(EditorGUIUtility.isProSkin ? "ml-theme--dark" : "ml-theme--light");
@@ -167,20 +171,22 @@ namespace MLoc.Editor
                     return;
                 }
 
+                MyLocalizationEditorSettings.instance.PreviewLanguageCode = localization.PreviewLanguageCode;
                 var msg = $"Preview language changed: {chEvent.newValue}";
                 SaveChanges(msg);
             });
 
+            var editorSettings = MyLocalizationEditorSettings.instance;
             _externalSettingsFoldout = _settingsPanel.Query<Foldout>(_uiName_externalSettingsFoldout).First();
             _externalSettingsFoldoutView = _settingsPanel.Query<VisualElement>(_uiName_externalSettingsFoldoutView).First();
-            _externalSettingsFoldout.value = localization.ExpandExternalSettings;
+            _externalSettingsFoldout.value = editorSettings.ExpandExternalSettings;
             _externalSettingsFoldout.RegisterValueChangedCallback(chEvent =>
             {
                 var newValue = chEvent.newValue;
-                if (localization.ExpandExternalSettings == newValue)
+                if (editorSettings.ExpandExternalSettings == newValue)
                     return;
 
-                localization.ExpandExternalSettings = chEvent.newValue;
+                editorSettings.ExpandExternalSettings = chEvent.newValue;
 
                 var msg = $"Settings foldout state change: {chEvent.newValue}";
                 SaveChanges(msg);
@@ -192,26 +198,15 @@ namespace MLoc.Editor
         private void CreateCommonSettingsGUI(MyLocalization localization, TemplateContainer panel)
         {
             var credentialTextFields = _settingsPanel.Query<TextField>("credentialFilePath").First();
-            var credentialsPath = string.Empty;
-
-            if (MyLocalization.Instance.IsLoaded)
-            {
-                credentialsPath = localization.CredentialFilePath;
-            }
-            else
-            {
-                credentialsPath = Settings.BaseCredentialFilePath;
-                localization.CredentialFilePath = credentialsPath;
-                var msg = $"Credentials path changed: {localization.CredentialFilePath}";
-                SaveChanges(msg);
-            }
+            var editorSettings = MyLocalizationEditorSettings.instance;
+            var credentialsPath = editorSettings.CredentialFilePath;
 
             credentialTextFields.value = credentialsPath;
             credentialTextFields.RegisterValueChangedCallback(chEvent =>
             {
-                MyLocalization.Instance.CredentialFilePath = chEvent.newValue;
+                editorSettings.CredentialFilePath = chEvent.newValue;
 
-                var msg = $"Credentials path changed: {MyLocalization.Instance.CredentialFilePath}";
+                var msg = $"Credentials path changed: {editorSettings.CredentialFilePath}";
                 SaveChanges(msg);
             });
 
@@ -219,12 +214,12 @@ namespace MLoc.Editor
             refreshBtn.RegisterCallback<ClickEvent>(_ => ImportFromGoogleSheets());
 
             var logsEnableToggle = _settingsPanel.Query<Toggle>("logsEnableToggle").First();
-            logsEnableToggle.value = _logsEnabled = localization.LogsEnabled;
+            logsEnableToggle.value = _logsEnabled = editorSettings.LogsEnabled;
             logsEnableToggle.RegisterValueChangedCallback(chEvent =>
             {
-                localization.LogsEnabled = _logsEnabled = chEvent.newValue;
+                editorSettings.LogsEnabled = _logsEnabled = chEvent.newValue;
 
-                var msg = $"LogsEnabled state change: {localization.LogsEnabled}";
+                var msg = $"LogsEnabled state change: {editorSettings.LogsEnabled}";
                 SaveChanges(msg);
             });
         }
@@ -746,7 +741,7 @@ namespace MLoc.Editor
             saveChangesMessage = msg;
 
             base.SaveChanges();
-            MyLocalization.Instance.Save();
+            MyLocalizationEditorSettings.instance.SaveSettings();
 
             if (_logsEnabled)
                 Debug.Log(msg);

@@ -13,7 +13,9 @@ namespace MLoc.Editor
 
         private static void InitializeLocalization()
         {
-            _ = MyLocalization.Instance;
+            var localization = MyLocalization.Instance;
+            if (localization.IsSynced)
+                localization.SetPreviewLanguage(MyLocalizationEditorSettings.instance.PreviewLanguageCode);
         }
 
         [MenuItem("Assets/MyLocalization/Reset localization")]

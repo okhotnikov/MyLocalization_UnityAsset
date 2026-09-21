@@ -13,8 +13,6 @@ namespace MLoc
 
     public partial class MyLocalization
     {
-        private static string LoadDataJson() => FileUtils.LoadResourceAsString(Settings.DataFileName, Settings.DataAssetsFilePath);
-
         private static MyLocalization CreateEmptyLocalization()
         {
             var config = new MyLocalization();
@@ -118,20 +116,10 @@ namespace MLoc
             throw new ArgumentException("Localization: incorrect operand " + operand);
         }
 
-        private void ConvertToRuntimeMode()
-        {
-            if (_dictionary == null)
-                return;
-
-            _runtimeLangCode = _dictionary.LangCode;
-            _runtimeDictionary = _dictionary.TranslatePairs
-                .Where(pair => pair != null && !string.IsNullOrEmpty(pair.LocalizedTag))
-                .GroupBy(pair => pair.LocalizedTag)
-                .ToDictionary(group => group.Key, group => group.Last().LocalizedText);
-        }
-
         public void Sync()
         {
+            _initializationAttempted = true;
+            _isLoaded = false;
             _isSynced = false;
             var dictionaryJObject = LoadDictionaryJson();
             if (dictionaryJObject == null)
@@ -148,7 +136,10 @@ namespace MLoc
             }
 
             ApplyLangCodes(names);
-            _dictionarySource = dictionaryJObject;
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+                _dictionarySource = dictionaryJObject;
+#endif
 
             var activeLangCode = ActiveDictionaryLangCode;
             if (activeLangCode == LanguageCode.xx || !names.ContainsKey(activeLangCode))
@@ -158,26 +149,15 @@ namespace MLoc
                 return;
 
             _isSynced = true;
+            _isLoaded = true;
             NotifyDictionaryChanged(_dictionary);
         }
 
         public void ForceReload()
         {
 #if UNITY_EDITOR
-            var reloaded = Load();
-            if (reloaded == null)
-                return;
-
-            _localizationLinks = reloaded._localizationLinks;
-            _dictionaryLangCodes = reloaded._dictionaryLangCodes;
-            _supportedLanguages = reloaded._supportedLanguages;
-            _dictionary = reloaded._dictionary;
-            _credentialFilePath = reloaded._credentialFilePath;
-            _expandExternalSettings = reloaded._expandExternalSettings;
-            _logsEnabled = reloaded._logsEnabled;
-            _inverseSorting = reloaded._inverseSorting;
-            _previewLanguageCode = reloaded._previewLanguageCode;
-            _isLoaded = true;
+            _dictionarySource = null;
+            _initializationAttempted = false;
             _isSynced = false;
             Sync();
 #endif
@@ -186,21 +166,9 @@ namespace MLoc
         public void Save()
         {
 #if UNITY_EDITOR
-            try
-            {
-                ResolveCollisions();
-                FileUtils.EnsureDirectoryExists(Settings.DataAssetsFilePath);
-                JsonUtils.WriteJson(Settings.DataAssetsFilePath, JsonUtility.ToJson(this, true));
-                UnityEditor.AssetDatabase.ImportAsset(Settings.DataAssetsFilePath, UnityEditor.ImportAssetOptions.ForceUpdate);
-                _isLoaded = true;
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"Failed to save {Settings.DataFileName} at {Settings.DataAssetsFilePath}");
-                Debug.LogException(ex);
-            }
+            Debug.LogWarning("MyLocalization runtime state is derived from the dictionary and is no longer saved. Editor settings are saved separately in UserSettings.");
 #else
-            Debug.LogWarning("Save is only available in the Unity Editor.");
+            Debug.LogWarning("MyLocalization runtime state is not persisted.");
 #endif
         }
 
@@ -270,6 +238,8 @@ namespace MLoc
                 return;
 
             _isSynced = true;
+            _isLoaded = true;
+            _initializationAttempted = true;
             NotifyDictionaryChanged(_dictionary);
         }
 
@@ -281,13 +251,15 @@ namespace MLoc
                 return false;
             }
 
+            if (_isSynced && ActiveDictionaryLangCode == languageCode)
+                return true;
+
             var dictionaryJObject = _dictionarySource ?? LoadDictionaryJson();
             if (dictionaryJObject == null)
                 return false;
 
             var languageNames = ReadLanguageNamesInDictionary(dictionaryJObject);
             ApplyLangCodes(languageNames);
-            _dictionarySource = dictionaryJObject;
             if (!languageNames.ContainsKey(languageCode))
             {
                 Debug.LogWarning($"Language <{languageCode}> is not present in the localization dictionary.");
@@ -298,6 +270,8 @@ namespace MLoc
                 return false;
 
             _isSynced = true;
+            _isLoaded = true;
+            _initializationAttempted = true;
             NotifyLanguageChanged(_dictionary);
             return true;
         }
@@ -323,7 +297,6 @@ namespace MLoc
                 return false;
             }
 
-            _dictionarySource = dictionaryJObject;
             if (_previewLanguageCode == languageCode)
                 return true;
 
@@ -409,11 +382,7 @@ namespace MLoc
         {
             _isSynced = false;
             _isLoaded = false;
-        }
-
-        public void SetLoaded()
-        {
-            _isLoaded = true;
+            _initializationAttempted = false;
         }
 
         public void ResolveCollisions()
@@ -505,7 +474,6 @@ namespace MLoc
             if (dictionaryJObject?[key] is not JObject)
                 return false;
 
-            _dictionarySource = dictionaryJObject;
             result = GetTranslationValueRecursive(
                 languageCode,
                 key,
@@ -630,28 +598,9 @@ namespace MLoc
 
         public static MyLocalization Load()
         {
-            try
-            {
-                var dataJson = LoadDataJson();
-                if (!string.IsNullOrEmpty(dataJson))
-                {
-                    var parserData = JsonUtility.FromJson<MyLocalization>(dataJson);
-                    if (parserData != null)
-                    {
-                        parserData.ResolveCollisions();
-                        parserData.SetLoaded();
-                        return parserData;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"{Settings.DataFileName} is corrupted. Falling back to default configuration.");
-                Debug.LogException(ex);
-                return null;
-            }
-
-            return null;
+            var localization = CreateEmptyLocalization();
+            localization.Sync();
+            return localization.IsLoaded ? localization : null;
         }
 
         public static JObject LoadDictionaryJson()

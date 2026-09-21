@@ -12,17 +12,13 @@ namespace MLoc
 
         public static LanguageCode DefaultLanguageCode => GetDefaultLanguage();
 
-        public static string DataFileName => "MyLocalizationData";
         public static string DictionaryFileName => "MyLocalizationDictionary";
         public static string AssetsPath => Path.Combine("Assets", "Resources");
-        public static string DataAssetsFilePath => Path.Combine(AssetsPath, $"{DataFileName}.json");
         public static string DictionaryAssetsFilePath => Path.Combine(AssetsPath, $"{DictionaryFileName}.json");
-        public static string BaseCredentialFilePath = Path.Combine("Resources", "credentials.json");
 
         public static int CountSupportedLanguages => SystemLanguageToCode.Count;
 
 #if UNITY_EDITOR
-        public static TextAsset DataAssetFile => UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>(DataAssetsFilePath);
         public static TextAsset DictionaryAssetFile => UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>(DictionaryAssetsFilePath);
 #endif
 

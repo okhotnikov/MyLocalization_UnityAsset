@@ -29,7 +29,7 @@ Using .tgz archive
 
 ## Usage
 
-1. Put `MyLocalizationData.json` and `MyLocalizationDictionary.json` in an `Assets/Resources` folder.
+1. Put `MyLocalizationDictionary.json` in an `Assets/Resources` folder, or import it from Google Sheets in the localization window.
 2. Add `TextMeshProMyLocalizationTarget` to a TextMesh Pro object and select a localization tag in its inspector.
 3. Use `MyLocalization.Get(key)` when localized text is needed from code.
 4. Call `MyLocalization.Instance.SetLanguage(...)` to switch the active language. Enabled localization targets update automatically.
@@ -73,6 +73,8 @@ public class Example : MonoBehaviour
 `SetLanguage` returns `false` if the requested language is absent from the dictionary and keeps the previous language active. The package accepts the legacy sheet codes `br`, `zhs`, and `zht` as aliases for `pt`, `zh_Hans`, and `zh_Hant`.
 
 `SupportedLanguages` exposes the dictionary languages in stable code order. Each item contains a `Code` and the native `NativeName` read from `language.name`. The legacy `DictionaryLangCodes` and `DictionaryNames` sequences follow the same order. Dictionaries supplied through `ApplyDictionary` remain the source for subsequent `SetLanguage` calls.
+
+The Google service-account file defaults to `UserSettings/MyLocalization/credentials.json`. `UserSettings` is editor-only, ignored by the standard Unity `.gitignore`, and never included in a player build. MyLocalization rejects credentials in distributable project folders and also stops a build if a legacy credentials file is found under `Assets`. The full dictionary is loaded only during initial synchronization or a language switch; player lookups use the in-memory dictionary for the selected language.
 
 ## License
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.

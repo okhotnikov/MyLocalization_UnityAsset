@@ -26,6 +26,8 @@ namespace MLoc.Tests
         [Test]
         public void ApplyDictionary_ExposesOrderedNativeLanguageNames()
         {
+            Assert.That(_localization.IsLoaded, Is.True);
+            Assert.That(_localization.IsSynced, Is.True);
             CollectionAssert.AreEqual(
                 new[] { LanguageCode.en, LanguageCode.es },
                 _localization.DictionaryLangCodes.ToArray());
@@ -68,6 +70,16 @@ namespace MLoc.Tests
 
             Assert.That(_localization.SetLanguage(LanguageCode.ru), Is.False);
             Assert.That(_localization.ActiveDictionaryLangCode, Is.EqualTo(LanguageCode.en));
+        }
+
+        [Test]
+        public void SetLanguage_DoesNotNotifyWhenLanguageIsAlreadyActive()
+        {
+            var notificationCount = 0;
+            _localization.OnLanguageChanged += _ => notificationCount++;
+
+            Assert.That(_localization.SetLanguage(LanguageCode.en), Is.True);
+            Assert.That(notificationCount, Is.Zero);
         }
 
         [Test]
