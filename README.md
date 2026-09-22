@@ -74,7 +74,7 @@ public class Example : MonoBehaviour
 
 `SupportedLanguages` exposes the dictionary languages in stable code order. Each item contains a `Code` and the native `NativeName` read from `language.name`. The legacy `DictionaryLangCodes` and `DictionaryNames` sequences follow the same order. Dictionaries supplied through `ApplyDictionary` remain the source for subsequent `SetLanguage` calls.
 
-The Google service-account file defaults to `UserSettings/MyLocalization/credentials.json`. `UserSettings` is editor-only, ignored by the standard Unity `.gitignore`, and never included in a player build. MyLocalization rejects credentials in distributable project folders and also stops a build if a legacy credentials file is found under `Assets`. The full dictionary is loaded only during initial synchronization or a language switch; player lookups use the in-memory dictionary for the selected language.
+The Google service-account file defaults to `UserSettings/MyLocalization/credentials.json`. `UserSettings` is editor-only, ignored by the standard Unity `.gitignore`, and never included in a player build. Absolute paths and legacy paths relative to `Assets` (for example, `../Tools/download_config/credentials.json`) are also supported. MyLocalization rejects credentials under `Assets` or `Packages` and stops a build if a legacy credentials file is found under `Assets`. The full dictionary is loaded only during initial synchronization or a language switch; player lookups use the in-memory dictionary for the selected language.
 
 ## Runtime dictionary updates
 

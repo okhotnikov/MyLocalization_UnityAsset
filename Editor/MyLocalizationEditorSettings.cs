@@ -97,22 +97,44 @@ namespace MLoc.Editor
                 return Path.GetFullPath(path);
 
             var projectPath = Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath;
-            return Path.GetFullPath(Path.Combine(projectPath, path.Replace('\\', '/')));
+            var normalizedPath = path.Replace('\\', '/');
+
+            // Preserve the path semantics used by package versions before 0.1.18:
+            // ordinary relative paths are relative to Assets. Explicit Unity project
+            // folders use the project root so the editor-only default remains stable.
+            if (normalizedPath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) ||
+                normalizedPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase) ||
+                normalizedPath.StartsWith("ProjectSettings/", StringComparison.OrdinalIgnoreCase) ||
+                normalizedPath.StartsWith("UserSettings/", StringComparison.OrdinalIgnoreCase))
+            {
+                return Path.GetFullPath(Path.Combine(projectPath, normalizedPath));
+            }
+
+            return Path.GetFullPath(Path.Combine(Application.dataPath, normalizedPath));
         }
 
         internal static bool IsSafeCredentialPath(string path)
         {
             var projectPath = Path.GetFullPath(Directory.GetParent(Application.dataPath)?.FullName ?? Application.dataPath)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            var userSettingsPath = Path.GetFullPath(Path.Combine(projectPath, "UserSettings"))
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var fullPath = Path.GetFullPath(path);
+
+            // Assets can enter a player build and Packages can enter a distributed
+            // UPM package. Other project folders such as Tools are editor/build
+            // infrastructure and are safe from Unity player packaging.
+            return !IsPathInside(fullPath, Path.Combine(projectPath, "Assets")) &&
+                   !IsPathInside(fullPath, Path.Combine(projectPath, "Packages"));
+        }
+
+        private static bool IsPathInside(string path, string directory)
+        {
             var fullPath = Path.GetFullPath(path)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var fullDirectory = Path.GetFullPath(directory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-            if (!fullPath.StartsWith(projectPath, StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            return fullPath.StartsWith(userSettingsPath, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(fullPath, fullDirectory, StringComparison.OrdinalIgnoreCase) ||
+                   fullPath.StartsWith(fullDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         }
 
         private void MoveConfiguredCredentialsOutOfAssets()

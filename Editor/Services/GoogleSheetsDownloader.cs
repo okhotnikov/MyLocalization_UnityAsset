@@ -117,7 +117,7 @@ namespace MLoc.Services
             if (!MyLocalizationEditorSettings.IsSafeCredentialPath(credentialsPath))
             {
                 throw new InvalidOperationException(
-                    $"Credentials must be stored in UserSettings or outside the project so they cannot be distributed. " +
+                    $"Credentials must be stored outside Assets and Packages so they cannot be distributed. " +
                     $"Use {MyLocalizationEditorSettings.DefaultCredentialFilePath}.");
             }
 
