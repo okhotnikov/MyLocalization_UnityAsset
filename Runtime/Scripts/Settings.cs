@@ -9,6 +9,8 @@ namespace MLoc
     public static class Settings
     {
         public const string EnglishCodeString = "en";
+        public const string MetadataKey = "Meta";
+        public const string LocalizationKey = "localization";
 
         public static LanguageCode DefaultLanguageCode => GetDefaultLanguage();
 

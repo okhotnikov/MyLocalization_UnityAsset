@@ -2,6 +2,10 @@ namespace MLoc.Services
 {
     using System;
     using System.Collections.Generic;
+    using System.Globalization;
+    using System.Linq;
+    using System.Security.Cryptography;
+    using System.Text;
     using MLoc.Utils;
     using Newtonsoft.Json;
     using Newtonsoft.Json.Linq;
@@ -136,7 +140,18 @@ namespace MLoc.Services
 
             try
             {
-                var json = JsonConvert.SerializeObject(data, Formatting.Indented);
+                var dictionary = JObject.FromObject(data);
+                var hash = ComputeHash(dictionary);
+                var localization = new JObject
+                {
+                    [Settings.MetadataKey] = new JObject
+                    {
+                        ["hash"] = hash,
+                        ["timestamp"] = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+                    },
+                    [Settings.LocalizationKey] = dictionary
+                };
+                var json = NormalizeToken(localization).ToString(Formatting.Indented);
                 FileUtils.EnsureDirectoryExists(Settings.DictionaryAssetsFilePath);
                 JsonUtils.WriteJson(Settings.DictionaryAssetsFilePath, json);
 
@@ -150,5 +165,28 @@ namespace MLoc.Services
                 throw;
             }
         }
+
+        private static string ComputeHash(JToken token)
+        {
+            var normalized = NormalizeToken(token);
+            var json = JsonConvert.SerializeObject(normalized, Formatting.None, new JsonSerializerSettings
+            {
+                Culture = CultureInfo.InvariantCulture,
+                NullValueHandling = NullValueHandling.Include
+            });
+
+            using var sha = SHA256.Create();
+            var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(json));
+            return BitConverter.ToString(hash).Replace("-", string.Empty).ToLowerInvariant();
+        }
+
+        private static JToken NormalizeToken(JToken token) => token.Type switch
+        {
+            JTokenType.Object => new JObject(token.Children<JProperty>()
+                .OrderBy(property => property.Name, StringComparer.Ordinal)
+                .Select(property => new JProperty(property.Name, NormalizeToken(property.Value)))),
+            JTokenType.Array => new JArray(token.Children().Select(NormalizeToken)),
+            _ => token.DeepClone()
+        };
     }
 }

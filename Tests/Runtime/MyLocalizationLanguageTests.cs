@@ -21,7 +21,7 @@ namespace MLoc.Tests
         public void SetUp()
         {
             _localization = new MyLocalization();
-            _localization.ApplyDictionary(JObject.Parse(DictionaryJson));
+            _localization.ApplyDictionary(CreateDictionaryRoot(DictionaryJson));
         }
 
         [Test]
@@ -94,7 +94,7 @@ namespace MLoc.Tests
             _localization.OnDictionaryChanged += _ => notificationCount++;
 
             var applied = _localization.TryApplyDictionary(
-                Encoding.UTF8.GetBytes(updatedJson),
+                Encoding.UTF8.GetBytes(CreateDictionaryJson(updatedJson)),
                 LanguageCode.es,
                 out var result);
 
@@ -107,6 +107,8 @@ namespace MLoc.Tests
             Assert.That(_localization.ActiveDictionaryLangCode, Is.EqualTo(LanguageCode.es));
             Assert.That(_localization.TryGet("greeting", out var greeting), Is.True);
             Assert.That(greeting, Is.EqualTo("Actualizado"));
+            Assert.That(_localization.TryGet(LanguageCode.en, "greeting", out var englishGreeting), Is.True);
+            Assert.That(englishGreeting, Is.EqualTo("Updated"));
         }
 
         [Test]
@@ -120,7 +122,7 @@ namespace MLoc.Tests
             _localization.OnDictionaryChanged += _ => notificationCount++;
 
             var applied = _localization.TryApplyDictionary(
-                invalidJson,
+                CreateDictionaryJson(invalidJson),
                 LanguageCode.en,
                 out var result);
 
@@ -145,7 +147,7 @@ namespace MLoc.Tests
             }";
 
             var applied = _localization.TryApplyDictionary(
-                downloadedJson,
+                CreateDictionaryJson(downloadedJson),
                 LanguageCode.ru,
                 out var result);
 
@@ -184,5 +186,31 @@ namespace MLoc.Tests
             Assert.That(previewGreeting, Is.EqualTo("Hola"));
             Assert.That(notificationCount, Is.EqualTo(1));
         }
+
+        [Test]
+        public void TryApplyDictionary_RejectsLegacyRootWithoutMetadataContainer()
+        {
+            var applied = _localization.TryApplyDictionary(DictionaryJson, out var result);
+
+            Assert.That(applied, Is.False);
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.Errors, Has.Some.Contains(Settings.MetadataKey));
+            Assert.That(result.Errors, Has.Some.Contains(Settings.LocalizationKey));
+            Assert.That(_localization.TryGet("greeting", out var greeting), Is.True);
+            Assert.That(greeting, Is.EqualTo("Hello"));
+        }
+
+        private static string CreateDictionaryJson(string localizationJson) =>
+            CreateDictionaryRoot(localizationJson).ToString(Newtonsoft.Json.Formatting.None);
+
+        private static JObject CreateDictionaryRoot(string localizationJson) => new()
+        {
+            [Settings.MetadataKey] = new JObject
+            {
+                ["hash"] = "test-hash",
+                ["timestamp"] = "2026-09-22T00:00:00Z"
+            },
+            [Settings.LocalizationKey] = JObject.Parse(localizationJson)
+        };
     }
 }

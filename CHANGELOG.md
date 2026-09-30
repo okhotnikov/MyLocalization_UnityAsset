@@ -1,5 +1,6 @@
 # Changelog
 
+- feat(Runtime): Add deterministic metadata and a versioned localization JSON container for remote delivery
 - fix(Editor): Preserve Assets-relative credential paths while keeping secrets out of Assets and Packages
 - feat(Runtime): Atomically validate, replace and refresh downloaded localization dictionaries
 - fix(Runtime): Use one localization asset and keep Google credentials in editor-only UserSettings

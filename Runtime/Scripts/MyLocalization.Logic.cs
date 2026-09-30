@@ -318,7 +318,7 @@ namespace MLoc
                 dictionaryJObject,
                 requestedLanguage,
                 requireRequestedLanguage,
-                false,
+                true,
                 out result);
         }
 
@@ -331,7 +331,12 @@ namespace MLoc
         {
             var errors = new List<string>();
             var warnings = new List<string>();
-            var languageNames = ReadLanguageNamesForApply(dictionaryJObject, errors, warnings);
+            var dictionaryContent = GetLocalizationContent(dictionaryJObject);
+            var languageNames = dictionaryContent == null
+                ? new Dictionary<LanguageCode, string>()
+                : ReadLanguageNamesForApply(dictionaryContent, errors, warnings);
+            if (dictionaryContent == null)
+                AddUnique(errors, $"Localization root must contain object properties <{Settings.MetadataKey}> and <{Settings.LocalizationKey}>.");
 
             var languageCode = requestedLanguage;
             if (languageCode == LanguageCode.xx || !languageNames.ContainsKey(languageCode))
@@ -350,12 +355,12 @@ namespace MLoc
             var runtimeDictionary = new Dictionary<string, string>();
             var localizationLinks = new List<MyLocalizationLink>();
 
-            if (dictionaryJObject == null || !dictionaryJObject.Properties().Any())
+            if (dictionaryContent != null && !dictionaryContent.Properties().Any())
                 AddUnique(errors, "Localization dictionary has no entries.");
 
             if (errors.Count == 0)
             {
-                foreach (var token in dictionaryJObject)
+                foreach (var token in dictionaryContent)
                 {
                     if (token.Value is not JObject)
                     {
@@ -366,7 +371,7 @@ namespace MLoc
                     var translation = ResolveTranslationForApply(
                         languageCode,
                         token.Key,
-                        dictionaryJObject,
+                        dictionaryContent,
                         new HashSet<string>(StringComparer.Ordinal),
                         errors,
                         warnings);
@@ -600,6 +605,10 @@ namespace MLoc
 
         private bool TryApplyDictionary(JObject dictionaryJObject, LanguageCode languageCode)
         {
+            dictionaryJObject = GetLocalizationContent(dictionaryJObject);
+            if (dictionaryJObject == null)
+                return false;
+
             var dictionary = new MyLocalizationDictionary(languageCode);
             var runtimeDictionary = new Dictionary<string, string>();
             var localizationLinks = new List<MyLocalizationLink>();
@@ -760,7 +769,7 @@ namespace MLoc
             if (languageCode == LanguageCode.xx || string.IsNullOrEmpty(key))
                 return false;
 
-            var dictionaryJObject = _dictionarySource ?? LoadDictionaryJson();
+            var dictionaryJObject = GetLocalizationContent(_dictionarySource ?? LoadDictionaryJson());
             if (dictionaryJObject?[key] is not JObject)
                 return false;
 
@@ -917,6 +926,7 @@ namespace MLoc
         public static Dictionary<string, Dictionary<string, string>> ParseJObject(JObject jObject)
         {
             var dict = new Dictionary<string, Dictionary<string, string>>();
+            jObject = GetLocalizationContent(jObject);
             if (jObject == null)
                 return dict;
 
@@ -945,6 +955,7 @@ namespace MLoc
         public static Dictionary<LanguageCode, string> ReadLanguageNamesInDictionary(JObject jObject)
         {
             Dictionary<LanguageCode, string> languageNames = new();
+            jObject = GetLocalizationContent(jObject);
             if (jObject?["language.name"] is not JObject languageNameObject)
             {
                 Debug.LogWarning("No language names found in dictionary.");
@@ -971,5 +982,10 @@ namespace MLoc
 
             return languageNames;
         }
+
+        private static JObject GetLocalizationContent(JObject root) =>
+            root?[Settings.MetadataKey] is JObject && root[Settings.LocalizationKey] is JObject localization
+                ? localization
+                : null;
     }
 }

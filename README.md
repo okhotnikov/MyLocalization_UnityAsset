@@ -78,7 +78,7 @@ The Google service-account file defaults to `UserSettings/MyLocalization/credent
 
 ## Runtime dictionary updates
 
-Downloading, authorization, retries, version checks and server-specific logic belong to the client application. After downloading a complete localization JSON file, pass its bytes to MyLocalization on the Unity main thread:
+Downloading, authorization, retries, version checks and server-specific logic belong to the client application. The JSON root must contain `Meta` and `localization` objects. Google Sheets imports generate a deterministic SHA-256 hash for the normalized localization content and a UTC timestamp in `Meta`. After downloading a complete localization JSON file, pass its bytes to MyLocalization on the Unity main thread:
 
 ```csharp
 using MLoc;
@@ -109,15 +109,21 @@ The downloaded payload does not have to contain every product language. A server
 
 ```json
 {
-  "language.name": { "en": "English", "es": "Español" },
-  "menu.play": { "en": "Play", "es": "Jugar" },
-  "menu.quit": { "en": "Quit" }
+  "Meta": {
+    "hash": "9c6f...",
+    "timestamp": "2026-09-22T10:55:24Z"
+  },
+  "localization": {
+    "language.name": { "en": "English", "es": "Español" },
+    "menu.play": { "en": "Play", "es": "Jugar" },
+    "menu.quit": { "en": "Quit" }
+  }
 }
 ```
 
 For a later language switch, download that language's payload and call `TryApplyDictionary` again with its code. `result.Warnings` reports missing translations that used a fallback or placeholder; warnings do not prevent an otherwise valid update.
 
-The package deliberately does not retain the source downloaded JSON after applying it. Cache a validated payload in `Application.persistentDataPath` if it must survive an application restart:
+The successfully applied source is retained in memory so language-specific lookups and subsequent language switches use the downloaded dictionary. Cache a validated payload in `Application.persistentDataPath` if it must survive an application restart:
 
 ```csharp
 var bytes = System.IO.File.ReadAllBytes(cachedSpanishDictionaryPath);

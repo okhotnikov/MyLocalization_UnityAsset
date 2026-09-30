@@ -242,18 +242,20 @@ namespace MLoc.Editor
                     throw new InvalidOperationException("The worksheet contains no valid localization rows. The existing dictionary was not changed.");
 
                 ReportImportProgress(0.8f, "Building import preview...");
-                var currentData = ConvertToLocalizationData(MyLocalization.LoadDictionaryJson());
+                var currentJson = MyLocalization.LoadDictionaryJson();
+                var currentData = ConvertToLocalizationData(currentJson);
+                var requiresFormatUpdate = currentJson?[Settings.MetadataKey] is not JObject ||
+                    currentJson[Settings.LocalizationKey] is not JObject;
                 var report = BuildImportReport(currentData, importedData, parser);
                 EditorUtility.ClearProgressBar();
 
-                var decision = MyLocalizationImportReportWindow.ShowReport(report);
-                if (!report.HasChanges)
+                if (!report.HasChanges && !requiresFormatUpdate)
                 {
                     ShowNotification(new GUIContent("No localization changes found."));
                     return;
                 }
 
-                if (decision != LocalizationImportDecision.Import)
+                if (report.HasChanges && MyLocalizationImportReportWindow.ShowReport(report) != LocalizationImportDecision.Import)
                 {
                     ShowNotification(new GUIContent("Localization import canceled."));
                     return;
@@ -301,6 +303,8 @@ namespace MLoc.Editor
         private static Dictionary<string, Dictionary<string, string>> ConvertToLocalizationData(JObject dictionaryJObject)
         {
             var result = new Dictionary<string, Dictionary<string, string>>();
+            if (dictionaryJObject?[Settings.LocalizationKey] is JObject localization)
+                dictionaryJObject = localization;
             if (dictionaryJObject == null)
                 return result;
 
