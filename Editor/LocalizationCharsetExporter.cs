@@ -27,18 +27,19 @@ namespace MLoc.Editor
                     throw new ArgumentException("Each group needs a unique .txt output path.");
                 foreach (var language in LocalizationCharsetBuilder.ParseLanguages(group.languageCodes))
                 {
-                    if (!owners.Add(language))
+                    // Key-filtered groups supplement full charsets without claiming their languages.
+                    if (LocalizationCharsetBuilder.ParseKeys(group.keys).Count == 0 && !owners.Add(language))
                         throw new ArgumentException($"Language '{language}' belongs to multiple groups.");
                 }
             }
 
             var json = File.ReadAllText(ResolvePath(Settings.DictionaryAssetsFilePath));
-            var assigned = string.Join(",", groups.Where(group => !group.includeUnassignedLanguages).Select(group => group.languageCodes));
+            var assigned = string.Join(",", groups.Where(group => !group.includeUnassignedLanguages && LocalizationCharsetBuilder.ParseKeys(group.keys).Count == 0).Select(group => group.languageCodes));
             var outputs = new List<(string path, string text)>();
             var report = new StringBuilder();
             foreach (var group in groups)
             {
-                var text = LocalizationCharsetBuilder.Extract(json, group.languageCodes, group.requiredCharacters, group.includeUnassignedLanguages, assigned);
+                var text = LocalizationCharsetBuilder.Extract(json, group.languageCodes, group.requiredCharacters, group.includeUnassignedLanguages, assigned, group.keys);
                 var fullCount = LocalizationCharsetBuilder.GetCodePoints(text).Count;
                 if (group.subtractFont != null)
                     text = MissingCharacters(text, group.subtractFont);

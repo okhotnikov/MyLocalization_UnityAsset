@@ -7,6 +7,32 @@ namespace MLoc.Editor.Tests
     public class LocalizationCharsetBuilderTests
     {
         [Test]
+        public void ExtractFiltersExactCommaSeparatedKeysBeforeReadingTranslations()
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"language.name\":{\"ja\":\"\\u65E5\\u672C\\u8A9E\",\"ko\":\"K\"},\"language.name.extra\":{\"ja\":\"X\"},\"Language.Name\":{\"ja\":\"Y\"},\"other\":{\"ja\":\"A\"},\"ignored\":123}}";
+
+            Assert.That(LocalizationCharsetBuilder.Extract(json, "ja", keys: " language.name, other,language.name "), Is.EqualTo(" A\u65E5\u672C\u8A9E"));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase(" ,  , ")]
+        public void ExtractEmptyKeyFilterKeepsAllKeys(string keys)
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"language.name\":{\"ja\":\"A\"},\"other\":{\"ja\":\"B\"}}}";
+
+            Assert.That(LocalizationCharsetBuilder.Extract(json, "ja", keys: keys), Is.EqualTo(" AB"));
+        }
+
+        [Test]
+        public void ExtractMissingExactKeyKeepsOnlyRequiredCharactersAndSpace()
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"language.name.extra\":{\"ja\":\"X\"}}}";
+
+            Assert.That(LocalizationCharsetBuilder.Extract(json, "ja", "09", keys: "language.name"), Is.EqualTo(" 09"));
+        }
+
+        [Test]
         public void ExtractScansAllKeysAndSelectedLanguagesWithoutMetadataOrKeyNames()
         {
             const string json = "{\"Meta\":{\"en\":\"X\"},\"localization\":{\"language.name\":{\"en\":\"E\",\"ru\":\"R\"},\"hidden.key\":{\"en\":\"BA\",\"ru\":\"Z\"},\"other\":{\"en\":\"C\"}}}";

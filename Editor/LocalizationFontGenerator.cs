@@ -32,6 +32,7 @@ namespace MLoc.Editor
     {
         public string name;
         public string languageCodes;
+        public string keys;
         public string requiredCharacters;
         public string outputPath;
         public bool includeUnassignedLanguages;
@@ -49,6 +50,7 @@ namespace MLoc.Editor
 
     public sealed class LocalizationFontGenerationResult
     {
+        internal LocalizationFontWeightSource WeightSource { get; set; }
         public TMP_FontAsset FontAsset { get; internal set; }
         public int PointSize { get; internal set; }
         public int GlyphCount { get; internal set; }
@@ -187,7 +189,18 @@ namespace MLoc.Editor
                     AssetDatabase.SaveAssetIfDirty(target);
                 }
                 TMPro_EventManager.ON_FONT_PROPERTY_CHANGED(true, asset);
-                return new LocalizationFontGenerationResult { FontAsset = asset, PointSize = packing.pointSize, Padding = packing.padding, AtlasWidth = width, AtlasHeight = height, GlyphCount = packing.packed.Count, MissingFromSource = missing.ToArray(), ExcludedFromAtlas = excluded };
+                return new LocalizationFontGenerationResult
+                {
+                    FontAsset = asset,
+                    WeightSource = new LocalizationFontWeightSource(asset, reference, LocalizationCharsetExporter.ResolvePath(job.charsetPath), targets),
+                    PointSize = packing.pointSize,
+                    Padding = packing.padding,
+                    AtlasWidth = width,
+                    AtlasHeight = height,
+                    GlyphCount = packing.packed.Count,
+                    MissingFromSource = missing.ToArray(),
+                    ExcludedFromAtlas = excluded
+                };
             }
             finally
             {
@@ -428,6 +441,7 @@ namespace MLoc.Editor
             {
                 name = group.name,
                 languageCodes = group.languageCodes,
+                keys = group.keys,
                 requiredCharacters = group.requiredCharacters ?? LocalizationCharsetGroup.DefaultRequiredCharacters,
                 outputPath = group.outputPath,
                 includeUnassignedLanguages = group.includeUnassignedLanguages,
@@ -447,6 +461,43 @@ namespace MLoc.Editor
 
         private static T LoadAsset<T>(string path) where T : UnityEngine.Object =>
             AssetDatabase.LoadAssetAtPath<T>(path) ?? throw new ArgumentException($"Asset not found ({typeof(T).Name}): {path}.");
+
+        private static void ApplyFontWeightTables(IReadOnlyList<LocalizationFontGenerationResult> results)
+        {
+            var sources = results.Select(result => result.WeightSource).ToArray();
+            var tables = sources.Select(source => LocalizationFontWeightMapping.Build(source.ReferenceFont.fontWeightTable, source.CharsetPath, sources)).ToArray();
+            for (var index = 0; index < sources.Length; index++)
+            {
+                var source = sources[index];
+                var table = tables[index];
+                var referenceTable = source.ReferenceFont.fontWeightTable;
+                for (var weight = 0; weight < table.Length; weight++)
+                {
+                    ReportMissingTypeface(source, weight, "regular", referenceTable[weight].regularTypeface, table[weight].regularTypeface);
+                    ReportMissingTypeface(source, weight, "italic", referenceTable[weight].italicTypeface, table[weight].italicTypeface);
+                }
+                if (source.FontAsset.fontWeightTable.SequenceEqual(table))
+                    continue;
+                var serialized = new SerializedObject(source.FontAsset);
+                var property = serialized.FindProperty("m_FontWeightTable");
+                property.arraySize = table.Length;
+                for (var weight = 0; weight < table.Length; weight++)
+                {
+                    var pair = property.GetArrayElementAtIndex(weight);
+                    pair.FindPropertyRelative("regularTypeface").objectReferenceValue = table[weight].regularTypeface;
+                    pair.FindPropertyRelative("italicTypeface").objectReferenceValue = table[weight].italicTypeface;
+                }
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                AssetDatabase.SaveAssetIfDirty(source.FontAsset);
+                TMPro_EventManager.ON_FONT_PROPERTY_CHANGED(true, source.FontAsset);
+            }
+        }
+
+        private static void ReportMissingTypeface(LocalizationFontWeightSource source, int weight, string style, TMP_FontAsset reference, TMP_FontAsset mapped)
+        {
+            if (reference != null && mapped == null)
+                Debug.LogWarning($"{AssetDatabase.GetAssetPath(source.FontAsset)}: no generated typeface for weight {weight * 100} {style}, reference '{AssetDatabase.GetAssetPath(reference)}', charset '{source.CharsetPath}'. The entry is empty.");
+        }
 
         public static void RunBatch()
         {
@@ -468,12 +519,15 @@ namespace MLoc.Editor
                 Debug.Log(LocalizationCharsetExporter.Export(groups, true));
             }
             var incomplete = false;
+            var results = new List<LocalizationFontGenerationResult>();
             foreach (var job in batch.jobs)
             {
                 var result = Generate(job);
+                results.Add(result);
                 Debug.Log(result.ToString());
                 incomplete |= result.MissingFromSource.Length > 0 || result.ExcludedFromAtlas.Length > 0;
             }
+            ApplyFontWeightTables(results);
             if (incomplete)
                 throw new InvalidOperationException("Font generation finished with missing characters. Review the per-font reports.");
         }

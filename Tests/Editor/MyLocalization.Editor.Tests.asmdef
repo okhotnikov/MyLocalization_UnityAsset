@@ -2,7 +2,8 @@
     "name": "MyLocalization.Editor.Tests",
     "references": [
         "MyLocalization.Editor",
-        "MyLocalization.Runtime"
+        "MyLocalization.Runtime",
+        "Unity.TextMeshPro"
     ],
     "includePlatforms": [
         "Editor"

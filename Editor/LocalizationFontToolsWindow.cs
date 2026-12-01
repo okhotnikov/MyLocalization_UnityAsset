@@ -120,6 +120,8 @@ namespace MLoc.Editor
             foldout.AddToClassList("ml-font-group");
             foldout.Add(TextInput("Name", group.name, value => { group.name = value; foldout.text = value; }));
             foldout.Add(TextInput("Language codes", group.languageCodes, value => group.languageCodes = value));
+            foldout.Add(TextInput("Keys (comma-separated, empty all)", group.keys, value => group.keys = value));
+            foldout.Add(Note("Keys match exactly. Filtered groups may reuse languages from full character groups."));
             var defaultGroup = new Toggle("Include unassigned languages") { value = group.includeUnassignedLanguages };
             defaultGroup.tooltip = "At most one default group. It also includes languages not assigned to any other group.";
             defaultGroup.RegisterValueChangedCallback(change => { group.includeUnassignedLanguages = change.newValue; settings.SaveSettings(); });

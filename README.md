@@ -42,16 +42,24 @@ static TextMeshPro font assets. Settings are saved in
 
 ### Character groups
 
-Each group selects language codes, required characters and a unique `.txt` output
-path. The defaults cover Latin, Cyrillic, Japanese, Korean, Simplified Chinese and
-Traditional Chinese. At most one group can include languages not assigned to
-another group; the default Latin group does this. A language cannot belong to
-multiple groups. Paths are relative to the Unity project root, or absolute.
+Each group selects language codes, an optional `keys` filter, required characters
+and a unique `.txt` output path. The defaults cover Latin, Cyrillic, Japanese,
+Korean, Simplified Chinese and Traditional Chinese. At most one group can include
+languages not assigned to another full group; the default Latin group does this.
+A language cannot belong to multiple full groups. Groups with a key filter
+supplement full groups without claiming their languages, so they may reuse those
+languages and do not exclude them from the default group. Paths are relative to
+the Unity project root, or absolute.
+
+`keys` is a comma-separated list of exact, case-sensitive localization keys, such
+as `language.name,menu.play`. Whitespace around each key and empty entries are
+ignored. An empty filter collects all keys; a non-empty filter reads only matching
+entries and does not match prefixes.
 
 The exporter reads the complete dictionary at `Settings.DictionaryAssetsFilePath`
-and collects characters from all keys for the selected languages, including
-`language.name`. It skips metadata, key names, whole-value English references,
-markup, nested placeholders and control characters. Text inside `<noparse>` keeps
+and collects characters from the matching keys for the selected languages,
+including `language.name` when selected. It skips metadata, key names, whole-value
+English references, markup, nested placeholders and control characters. Text inside `<noparse>` keeps
 literal tags. Space and required characters are included before optional
 subtraction; output is unique and sorted by Unicode code point.
 
@@ -99,6 +107,7 @@ The JSON root requires a non-empty `jobs` array. For example:
     {
       "name": "Japanese",
       "languageCodes": "ja",
+      "keys": "",
       "requiredCharacters": "0123456789.,:;!?+-*/%()[]_",
       "outputPath": "LocalizationCharsets/Japanese.txt",
       "includeUnassignedLanguages": false,
@@ -125,11 +134,25 @@ The JSON root requires a non-empty `jobs` array. For example:
 
 `groups` is optional; when present, it triggers charset export before generation.
 With `exportCharsets: true` and no `groups`, saved editor groups are exported.
+Each group's optional `keys` field uses the same exact comma-separated filter as
+the editor; an omitted or empty value collects all keys.
 `coverageFont` and `subtractFont` are optional asset paths. Omitted
 `requiredCharacters` uses the default punctuation and digits. Job size overrides
 default to `0`. `language` and `fallbackFontPaths` are optional for static jobs.
 The batch throws after generation if any result has missing or excluded
 characters; generated assets may already have been written.
+
+After all batch jobs finish, each generated asset receives a mapped copy of its
+reference's `fontWeightTable`. Each regular or italic typeface entry maps to an
+asset generated in the same batch for the same resolved charset path, whose
+reference is that typeface or whose `fallbackFontPaths` contains it. Multiple
+matching assets cause an error. A missing match logs a warning and leaves the
+entry empty; empty reference entries stay empty.
+
+These tables let Bold/Italic text select the generated typefaces. Without them,
+TMP can use a Regular fallback with synthetic styles. This transfer runs only in
+batch generation, including **Run JSON batch...**; **Generate static font** does
+not transfer weight tables.
 
 ### Language fallback fonts
 
@@ -142,12 +165,11 @@ that generated fallback from the selected main fonts' static fallback tables.
 
 At runtime, the package loads the configuration from
 `MyLocalization/LanguageFontFallbacks`. It loads configured fallback fonts only
-for the active language and updates them when the dictionary or language changes.
-Existing static fallback priority is preserved, and language fallbacks are
-appended without duplicates. Removed language fonts are released from the
-package's cache and TMP resource lookup; unused assets are unloaded after text
-rebuilding. References held elsewhere can keep them loaded. Without the
-configuration asset, this runtime service does not initialize localization.
+for the active language and updates their priority when the dictionary or language
+changes. Previously loaded language fonts stay loaded when switching languages.
+Fallback order is static fonts, active-language fonts, then previously loaded
+language fonts, without duplicates. Without the configuration asset, this runtime
+service does not initialize localization.
 
 `MyLocalization.InstanceCreated` notifies subscribers after publishing the
 singleton and before its first `Sync()`. Subscriber exceptions are logged without

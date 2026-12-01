@@ -22,7 +22,7 @@ namespace MLoc.Editor
 
     public static class LocalizationCharsetBuilder
     {
-        public static string Extract(string dictionaryJson, string languageCodes, string requiredCharacters = "", bool includeUnassignedLanguages = false, string assignedLanguageCodes = "")
+        public static string Extract(string dictionaryJson, string languageCodes, string requiredCharacters = "", bool includeUnassignedLanguages = false, string assignedLanguageCodes = "", string keys = "")
         {
             var root = JObject.Parse(dictionaryJson);
             if (root[Settings.MetadataKey] is not JObject || root[Settings.LocalizationKey] is not JObject entries)
@@ -30,9 +30,12 @@ namespace MLoc.Editor
 
             var selected = ParseLanguages(languageCodes);
             var assigned = ParseLanguages(assignedLanguageCodes);
+            var selectedKeys = ParseKeys(keys);
             var characters = new HashSet<uint>(GetCodePoints(requiredCharacters)) { 32 };
             foreach (var entry in entries.Properties())
             {
+                if (selectedKeys.Count > 0 && !selectedKeys.Contains(entry.Name))
+                    continue;
                 if (entry.Value is not JObject translations)
                     throw new FormatException($"Localization key '{entry.Name}' must contain a language object.");
 
@@ -54,6 +57,9 @@ namespace MLoc.Editor
 
             return ToText(characters);
         }
+
+        public static HashSet<string> ParseKeys(string keys) =>
+            new((keys ?? "").Split(',').Select(key => key.Trim()).Where(key => key.Length > 0), StringComparer.Ordinal);
 
         public static HashSet<LanguageCode> ParseLanguages(string codes)
         {
