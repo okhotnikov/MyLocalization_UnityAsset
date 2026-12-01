@@ -34,6 +34,142 @@ Using .tgz archive
 3. Use `MyLocalization.Get(key)` when localized text is needed from code.
 4. Call `MyLocalization.Instance.SetLanguage(...)` to switch the active language. Enabled localization targets update automatically.
 
+## Localization fonts
+
+Open **Window > MyLocalization Font Tools** to export character sets and generate
+static TextMeshPro font assets. Settings are saved in
+`ProjectSettings/MyLocalizationFonts.asset`.
+
+### Character groups
+
+Each group selects language codes, required characters and a unique `.txt` output
+path. The defaults cover Latin, Cyrillic, Japanese, Korean, Simplified Chinese and
+Traditional Chinese. At most one group can include languages not assigned to
+another group; the default Latin group does this. A language cannot belong to
+multiple groups. Paths are relative to the Unity project root, or absolute.
+
+The exporter reads the complete dictionary at `Settings.DictionaryAssetsFilePath`
+and collects characters from all keys for the selected languages, including
+`language.name`. It skips metadata, key names, whole-value English references,
+markup, nested placeholders and control characters. Text inside `<noparse>` keeps
+literal tags. Space and required characters are included before optional
+subtraction; output is unique and sorted by Unicode code point.
+
+Use **Preview and check coverage** to review additions, removals and optional font
+coverage, then **Export all charsets** to write UTF-8 files without a BOM.
+**Check coverage in Font / TMP** reports missing characters in a source `Font` or
+`TMP_FontAsset`.
+**Subtract main TMP coverage** removes characters already in that TMP asset's
+character table. These checks use the selected asset only, without its fallback
+chain or dynamic glyph insertion. Source fonts must have readable font data.
+
+### Static atlas generation
+
+Choose a source `Font`, a charset file, a reference `TMP_FontAsset` and an output
+`.asset` path inside `Assets`. The reference supplies the render mode, packing
+mode, atlas dimensions, face point size and padding ratio. Point size `0` uses
+the reference face size, `-1` searches for the largest size that fits the available
+glyphs in one atlas, and a positive value selects an explicit size. Atlas width
+and height `0` use the reference dimensions. Padding `0` scales the reference
+padding with the selected point size, rounded to at least one pixel; a positive
+value overrides it.
+
+**Generate static font** writes a single static atlas, material and glyph data.
+Regeneration preserves the existing font asset and its first atlas and material
+sub-assets; an existing font with external atlas or material assets is rejected.
+OpenType feature tables are cleared, and multi-atlas generation is disabled.
+The report lists characters missing from the source and excluded from the atlas.
+With an empty **Language**, the result is added as a static fallback to the
+selected main fonts.
+
+Batch generation uses the same implementation:
+
+```bash
+"<Unity executable>" -batchmode -quit -projectPath "<project path>" \
+  -executeMethod MLoc.Editor.LocalizationFontGenerator.RunBatch \
+  -localizationFontJobs "<json path>"
+```
+
+The JSON root requires a non-empty `jobs` array. For example:
+
+```json
+{
+  "exportCharsets": true,
+  "groups": [
+    {
+      "name": "Japanese",
+      "languageCodes": "ja",
+      "requiredCharacters": "0123456789.,:;!?+-*/%()[]_",
+      "outputPath": "LocalizationCharsets/Japanese.txt",
+      "includeUnassignedLanguages": false,
+      "coverageFont": "Assets/Fonts/Japanese.ttf",
+      "subtractFont": "Assets/Fonts/Main SDF.asset"
+    }
+  ],
+  "jobs": [
+    {
+      "sourceFontPath": "Assets/Fonts/Japanese.ttf",
+      "charsetPath": "LocalizationCharsets/Japanese.txt",
+      "referenceFontPath": "Assets/Fonts/Main SDF.asset",
+      "outputPath": "Assets/Resources/LocalizationFonts/ja/Regular.asset",
+      "pointSize": 0,
+      "atlasWidth": 0,
+      "atlasHeight": 0,
+      "padding": 0,
+      "language": "ja",
+      "fallbackFontPaths": ["Assets/Fonts/Main SDF.asset"]
+    }
+  ]
+}
+```
+
+`groups` is optional; when present, it triggers charset export before generation.
+With `exportCharsets: true` and no `groups`, saved editor groups are exported.
+`coverageFont` and `subtractFont` are optional asset paths. Omitted
+`requiredCharacters` uses the default punctuation and digits. Job size overrides
+default to `0`. `language` and `fallbackFontPaths` are optional for static jobs.
+The batch throws after generation if any result has missing or excluded
+characters; generated assets may already have been written.
+
+### Language fallback fonts
+
+Set **Language** to a supported language code and select at least one main TMP
+font to register a language fallback. The output must be inside a `Resources`
+folder. Generation creates or updates
+`Assets/Resources/MyLocalization/LanguageFontFallbacks.asset`, recording the main
+font, language and extensionless Resources path. It removes direct references to
+that generated fallback from the selected main fonts' static fallback tables.
+
+At runtime, the package loads the configuration from
+`MyLocalization/LanguageFontFallbacks`. It loads configured fallback fonts only
+for the active language and updates them when the dictionary or language changes.
+Existing static fallback priority is preserved, and language fallbacks are
+appended without duplicates. Removed language fonts are released from the
+package's cache and TMP resource lookup; unused assets are unloaded after text
+rebuilding. References held elsewhere can keep them loaded. Without the
+configuration asset, this runtime service does not initialize localization.
+
+`MyLocalization.InstanceCreated` notifies subscribers after publishing the
+singleton and before its first `Sync()`. Subscriber exceptions are logged without
+stopping other subscribers. `MyLocalization.TryGetInstance(out var localization)`
+checks for an existing instance without creating or synchronizing one. The font
+service uses these APIs to wait for localization instead of forcing its creation.
+
+### Unity version compatibility
+
+Static atlas generation and JSON batch jobs require **Unity 6000.3 or newer**.
+They use internal `FontEngine` APIs based on `FontFaceHandle`, introduced in
+6000.3. On older versions, generation controls are disabled and the generation
+and batch APIs report that this Unity version is unsupported before writing any
+files, including batch charset exports. The package minimum remains Unity 2023.2.
+
+Internal `FontEngine` signatures and `TMP_FontAsset.SourceFont_EditorRef` are not
+public contracts. Check the adapter against Unity's implementation after updating
+Unity.
+
+The tools have been validated only with **Unity 6000.3.28f1**. Character groups and
+runtime language fallback fonts have not been tested on versions below 6000.3.
+
 ## Features
 - Easy-to-use localization system
 - Support for multiple languages

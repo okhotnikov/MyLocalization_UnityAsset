@@ -38,11 +38,18 @@ namespace MLoc
 
         private static MyLocalization _instance;
 
+        // Raised after publishing the singleton, before its first Sync.
+        public static event Action<MyLocalization> InstanceCreated;
+
         public static MyLocalization Instance
         {
             get
             {
-                _instance ??= CreateEmptyLocalization();
+                if (_instance == null)
+                {
+                    _instance = CreateEmptyLocalization();
+                    NotifyInstanceCreated(_instance);
+                }
 
                 if (!_instance._initializationAttempted)
                     _instance.Sync();
@@ -53,6 +60,30 @@ namespace MLoc
                 }
 
                 return _instance;
+            }
+        }
+
+        public static bool TryGetInstance(out MyLocalization localization)
+        {
+            localization = _instance;
+            return localization != null;
+        }
+
+        private static void NotifyInstanceCreated(MyLocalization localization)
+        {
+            var subscribers = InstanceCreated;
+            if (subscribers == null)
+                return;
+            foreach (Action<MyLocalization> subscriber in subscribers.GetInvocationList())
+            {
+                try
+                {
+                    subscriber(localization);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogWarning($"Unable to notify localization instance creation: {exception.Message}");
+                }
             }
         }
 

@@ -1,0 +1,78 @@
+namespace MLoc.Editor.Tests
+{
+    using System;
+    using MLoc.Editor;
+    using NUnit.Framework;
+
+    public class LocalizationCharsetBuilderTests
+    {
+        [Test]
+        public void ExtractScansAllKeysAndSelectedLanguagesWithoutMetadataOrKeyNames()
+        {
+            const string json = "{\"Meta\":{\"en\":\"X\"},\"localization\":{\"language.name\":{\"en\":\"E\",\"ru\":\"R\"},\"hidden.key\":{\"en\":\"BA\",\"ru\":\"Z\"},\"other\":{\"en\":\"C\"}}}";
+
+            Assert.That(LocalizationCharsetBuilder.Extract(json, "en", "09"), Is.EqualTo(" 09ABCE"));
+        }
+
+        [Test]
+        public void ExtractRemovesTagsNestedPlaceholdersAndControlsButKeepsVisibleText()
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"key\":{\"en\":\"<color=red>A</color><sprite name='icon'>B{amount:N0}{outer{inner}}C\\n\\r\\t\\u2028\\u2029\"}}}";
+
+            Assert.That(LocalizationCharsetBuilder.Extract(json, "en"), Is.EqualTo(" ABC"));
+        }
+
+        [Test]
+        public void ExtractTreatsEnglishWholeValueAsReferenceAndKeepsInlineDollarText()
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"alias\":{\"en\":\"$target.key\",\"ja\":\"NEVER\"},\"target.key\":{\"en\":\"A\",\"ja\":\"B\"},\"price\":{\"en\":\"C $9\",\"ja\":\"$D\"}}}";
+
+            Assert.That(LocalizationCharsetBuilder.Extract(json, "en"), Is.EqualTo(" $9AC"));
+            Assert.That(LocalizationCharsetBuilder.Extract(json, "ja"), Is.EqualTo(" $BD"));
+        }
+
+        [Test]
+        public void ExtractKeepsLiteralTagsInsideNoParseAndHandlesQuotedTagDelimiters()
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"key\":{\"en\":\"<noparse><b>A</b></noparse><link='x>y'>B</link>\"}}}";
+
+            Assert.That(LocalizationCharsetBuilder.Extract(json, "en"), Is.EqualTo(" /<>ABb"));
+        }
+
+        [Test]
+        public void ExtractNormalizesLegacyLanguageAliasesAndDefaultCollectsUnassignedLanguages()
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"key\":{\"en\":\"A\",\"br\":\"B\",\"zhs\":\"C\",\"zh_Hant\":\"D\",\"ru\":\"E\",\"de\":\"F\"}}}";
+
+            Assert.That(LocalizationCharsetBuilder.Extract(json, "pt, zh_Hans, zht"), Is.EqualTo(" BCD"));
+            Assert.That(LocalizationCharsetBuilder.Extract(json, "en", "", true, "br,zhs,zht,ru"), Is.EqualTo(" AF"));
+        }
+
+        [Test]
+        public void ExtractSortsSupplementaryCharactersByCodePointAndAddsRequiredTextLiterally()
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"key\":{\"ja\":\"\uD840\uDC00\uE000\uD83D\uDE00\uD840\uDC00\"}}}";
+
+            Assert.That(LocalizationCharsetBuilder.Extract(json, "ja", "{}\t"), Is.EqualTo(" {}\uE000\U0001F600\U00020000"));
+            Assert.That(LocalizationCharsetBuilder.GetCodePoints(LocalizationCharsetBuilder.Extract(json, "ja")).Count, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void DifferenceReportsAddedAndRemovedCodePointsWithoutSplittingSurrogates()
+        {
+            var difference = LocalizationCharsetBuilder.Compare(" A\U00020000", " B\U0001F600");
+
+            Assert.That(difference.Added, Is.EqualTo(new uint[] { 66, 0x1F600 }));
+            Assert.That(difference.Removed, Is.EqualTo(new uint[] { 65, 0x20000 }));
+            Assert.That(difference.Count, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void ExtractRejectsInvalidDictionaryAndUnknownConfiguredLanguage()
+        {
+            Assert.Throws<FormatException>(() => LocalizationCharsetBuilder.Extract("{}", "en"));
+            Assert.Throws<ArgumentException>(() => LocalizationCharsetBuilder.Extract("{\"Meta\":{},\"localization\":{}}", "invalid"));
+            Assert.Throws<ArgumentException>(() => LocalizationCharsetBuilder.GetCodePoints("\uD800"));
+        }
+    }
+}

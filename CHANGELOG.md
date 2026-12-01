@@ -1,5 +1,7 @@
 # Changelog
 
+- feat(Editor): Add localization charset groups, UTF-8 export and static TMP atlas generation with JSON batch jobs (generation requires Unity 6000.3+)
+- feat(Runtime): Load language-specific TMP fallbacks from Resources and expose singleton creation notifications
 - feat(Runtime): Add deterministic metadata and a versioned localization JSON container for remote delivery
 - fix(Editor): Preserve Assets-relative credential paths while keeping secrets out of Assets and Packages
 - feat(Runtime): Atomically validate, replace and refresh downloaded localization dictionaries
