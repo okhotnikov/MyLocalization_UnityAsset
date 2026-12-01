@@ -11,6 +11,14 @@ namespace MLoc.Targets
         protected virtual UnityEngine.Object Target { get; } = null;
         private MyLocalization _subscribedLocalization;
 
+        public string LocalizationKey => _data.TagGuid;
+
+        public void SetLocalizationKey(string key)
+        {
+            _data.TagGuid = key;
+            SetLocalizedText(MyLocalization.Get(key));
+        }
+
         protected virtual void OnValidate()
         {
 #if UNITY_EDITOR

@@ -31,7 +31,7 @@ Using .tgz archive
 
 1. Put `MyLocalizationDictionary.json` in an `Assets/Resources` folder, or import it from Google Sheets in the localization window.
 2. Add `TextMeshProMyLocalizationTarget` to a TextMesh Pro object and select a localization tag in its inspector.
-3. Use `MyLocalization.Get(key)` when localized text is needed from code.
+3. Use `MyLocalization.Get(key)` when localized text is needed from code. To change the key of a localization target at runtime, call `SetLocalizationKey(key)`: it stores the key and immediately applies `MyLocalization.Get(key)` for the active language. `LocalizationKey` returns the current key.
 4. Call `MyLocalization.Instance.SetLanguage(...)` to switch the active language. Enabled localization targets update automatically.
 
 ## Localization fonts

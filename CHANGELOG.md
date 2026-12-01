@@ -1,5 +1,6 @@
 # Changelog
 
+- feat(Runtime): Expose and change a localization target key from code with LocalizationKey and SetLocalizationKey
 - feat(Editor): Add localization charset groups, UTF-8 export and static TMP atlas generation with JSON batch jobs (generation requires Unity 6000.3+)
 - feat(Runtime): Load language-specific TMP fallbacks from Resources and expose singleton creation notifications
 - feat(Runtime): Add deterministic metadata and a versioned localization JSON container for remote delivery
