@@ -5,26 +5,25 @@ namespace MLoc.Editor
     using System.IO;
     using System.Linq;
     using System.Text;
+    using System.Text.RegularExpressions;
     using TMPro;
+    using UnityEditor;
     using UnityEngine;
     using UnityEngine.TextCore.LowLevel;
 
-    internal static class LocalizationCharsetExporter
+    public static class LocalizationCharsetExporter
     {
-        internal static string Export(IReadOnlyList<LocalizationCharsetGroup> groups, bool write)
+        public static Dictionary<string, string> BuildCharsets(string dictionaryJson, IReadOnlyList<LocalizationCharsetGroup> groups)
         {
-            if (groups.Count == 0 || groups.Count(group => group.includeUnassignedLanguages) > 1)
+            if (groups == null || groups.Count == 0 || groups.Any(group => group == null) || groups.Count(group => group.includeUnassignedLanguages) > 1)
                 throw new ArgumentException("Configure at least one group and at most one default group.");
 
-            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var names = new HashSet<string>(StringComparer.Ordinal);
             var owners = new HashSet<LanguageCode>();
             foreach (var group in groups)
             {
-                if (string.IsNullOrWhiteSpace(group.name))
-                    throw new ArgumentException("Each group needs a name.");
-                var path = ResolvePath(group.outputPath);
-                if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) || !paths.Add(path))
-                    throw new ArgumentException("Each group needs a unique .txt output path.");
+                if (string.IsNullOrWhiteSpace(group.name) || !names.Add(group.name))
+                    throw new ArgumentException("Each group needs a unique name.");
                 foreach (var language in LocalizationCharsetBuilder.ParseLanguages(group.languageCodes))
                 {
                     // Key-filtered groups supplement full charsets without claiming their languages.
@@ -33,26 +32,50 @@ namespace MLoc.Editor
                 }
             }
 
-            var json = File.ReadAllText(ResolvePath(Settings.DictionaryAssetsFilePath));
             var assigned = string.Join(",", groups.Where(group => !group.includeUnassignedLanguages && LocalizationCharsetBuilder.ParseKeys(group.keys).Count == 0).Select(group => group.languageCodes));
-            var outputs = new List<(string path, string text)>();
-            var report = new StringBuilder();
+            var fullCharsets = groups.ToDictionary(group => group.name, group => LocalizationCharsetBuilder.Extract(dictionaryJson, group.languageCodes, group.requiredCharacters ?? LocalizationCharsetGroup.DefaultRequiredCharacters, group.includeUnassignedLanguages, assigned, group.keys));
+            var charsets = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var group in groups)
             {
-                var text = LocalizationCharsetBuilder.Extract(json, group.languageCodes, group.requiredCharacters, group.includeUnassignedLanguages, assigned, group.keys);
-                var fullCount = LocalizationCharsetBuilder.GetCodePoints(text).Count;
-                if (group.subtractFont != null)
-                    text = MissingCharacters(text, group.subtractFont);
-                var path = ResolvePath(group.outputPath);
+                var text = fullCharsets[group.name];
+                if (!string.IsNullOrWhiteSpace(group.subtractGroup))
+                {
+                    var source = groups.FirstOrDefault(candidate => candidate.name == group.subtractGroup);
+                    if (source == null || source == group || !string.IsNullOrWhiteSpace(source.subtractGroup))
+                        throw new ArgumentException($"Group '{group.name}' must subtract an existing group without its own subtraction.");
+                    var covered = new HashSet<uint>(LocalizationCharsetBuilder.GetCodePoints(fullCharsets[source.name]));
+                    text = LocalizationCharsetBuilder.ToText(LocalizationCharsetBuilder.GetCodePoints(text).Where(codePoint => !covered.Contains(codePoint)));
+                }
+                charsets.Add(group.name, text);
+            }
+            return charsets;
+        }
+
+        internal static string Export(IReadOnlyList<LocalizationCharsetGroup> groups, bool write)
+        {
+            var charsets = BuildCharsets(File.ReadAllText(ResolvePath(Settings.DictionaryAssetsFilePath)), groups);
+            var paths = ResolveOutputPaths(groups.Select(group => group.outputPath));
+            var outputs = new List<(string path, string text)>();
+            var report = new StringBuilder();
+            for (var i = 0; i < groups.Count; i++)
+            {
+                var group = groups[i];
+                var text = charsets[group.name];
+                var path = paths[i];
+                if (Regex.IsMatch(text, @"\\(?:u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})"))
+                    throw new ArgumentException($"Group '{group.name}' contains an escape interpreted by TMP Characters from File.");
                 var oldText = File.Exists(path) ? File.ReadAllText(path) : "";
                 var difference = LocalizationCharsetBuilder.Compare(oldText, text);
-                report.AppendLine($"{group.name}: {difference.Count} characters ({fullCount - difference.Count} subtracted); {group.outputPath}");
+                report.AppendLine($"{group.name}: {difference.Count} characters; subtract group: {group.subtractGroup ?? "none"}; {group.outputPath}");
                 report.AppendLine($"Added ({difference.Added.Length}): {Describe(difference.Added)}");
                 report.AppendLine($"Removed ({difference.Removed.Length}): {Describe(difference.Removed)}");
-                if (group.coverageFont != null)
+                if (!string.IsNullOrWhiteSpace(group.coverageFont))
                 {
-                    var missing = LocalizationCharsetBuilder.GetCodePoints(MissingCharacters(text, group.coverageFont));
-                    report.AppendLine($"Missing in {group.coverageFont.name} ({missing.Count}): {Describe(missing)}");
+                    var font = AssetDatabase.LoadMainAssetAtPath(group.coverageFont);
+                    if (font is not Font && font is not TMP_FontAsset)
+                        throw new ArgumentException($"Coverage Font or TMP_FontAsset not found: {group.coverageFont}.");
+                    var missing = LocalizationCharsetBuilder.GetCodePoints(MissingCharacters(text, font));
+                    report.AppendLine($"Missing in {font.name} ({missing.Count}): {Describe(missing)}");
                 }
                 outputs.Add((path, text));
             }
@@ -63,11 +86,47 @@ namespace MLoc.Editor
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(output.path));
                     File.WriteAllText(output.path, output.text, new UTF8Encoding(false));
+                    AssetDatabase.ImportAsset("Assets/" + Path.GetRelativePath(Application.dataPath, output.path).Replace('\\', '/'));
                 }
                 report.AppendLine("UTF-8 charset files written.");
             }
             return report.ToString();
         }
+
+        public static string[] ResolveOutputPaths(IEnumerable<string> outputPaths)
+        {
+            var paths = outputPaths.Select(ResolvePath).ToArray();
+            var assetsPath = Path.GetFullPath(Application.dataPath) + Path.DirectorySeparatorChar;
+            var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in paths)
+            {
+                if (!path.StartsWith(assetsPath, StringComparison.Ordinal) || !path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) || !unique.Add(path))
+                    throw new ArgumentException("Each group needs a unique .txt output path inside Assets.");
+            }
+            return paths;
+        }
+
+        public static List<LocalizationCharsetGroup> LoadGroups(string path)
+        {
+            var settings = JsonUtility.FromJson<LocalizationFontSettings>(File.ReadAllText(ResolvePath(path)));
+            if (settings?.groups == null || settings.groups.Count == 0)
+                throw new ArgumentException("The JSON config must contain a non-empty groups array.");
+            return settings.groups;
+        }
+
+        internal static void SaveGroups(string path, List<LocalizationCharsetGroup> groups) =>
+            File.WriteAllText(ResolvePath(path), JsonUtility.ToJson(new LocalizationFontSettings { groups = groups }, true) + "\n", new UTF8Encoding(false));
+
+        public static void RunBatch()
+        {
+            var arguments = Environment.GetCommandLineArgs();
+            var index = Array.IndexOf(arguments, "-localizationCharsets");
+            if (index < 0 || index + 1 >= arguments.Length)
+                throw new ArgumentException("Expected -localizationCharsets <json-path>.");
+            Debug.Log(RunBatchFile(arguments[index + 1]));
+        }
+
+        public static string RunBatchFile(string path) => Export(LoadGroups(path), true);
 
         internal static string MissingCharacters(string text, UnityEngine.Object font)
         {

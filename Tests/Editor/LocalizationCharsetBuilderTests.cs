@@ -1,8 +1,11 @@
 namespace MLoc.Editor.Tests
 {
     using System;
+    using System.IO;
+    using System.Linq;
     using MLoc.Editor;
     using NUnit.Framework;
+    using UnityEngine;
 
     public class LocalizationCharsetBuilderTests
     {
@@ -99,6 +102,131 @@ namespace MLoc.Editor.Tests
             Assert.Throws<FormatException>(() => LocalizationCharsetBuilder.Extract("{}", "en"));
             Assert.Throws<ArgumentException>(() => LocalizationCharsetBuilder.Extract("{\"Meta\":{},\"localization\":{}}", "invalid"));
             Assert.Throws<ArgumentException>(() => LocalizationCharsetBuilder.GetCodePoints("\uD800"));
+        }
+
+        [Test]
+        public void BuildCharsetsKeepsLatinTranslationsRequiredCharactersAndUnassignedLanguages()
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"key\":{\"en\":\"A\",\"es\":\"B\",\"de\":\"C\",\"fr\":\"D\",\"it\":\"E\",\"pt\":\"F\",\"tr\":\"G\",\"uk\":\"H\",\"ru\":\"R\",\"ja\":\"J\"}}}";
+            var groups = new[]
+            {
+                new LocalizationCharsetGroup { name = "Latin", languageCodes = "en,es,de,fr,it,pt,tr", requiredCharacters = "Z!", includeUnassignedLanguages = true },
+                new LocalizationCharsetGroup { name = "Cyrillic", languageCodes = "ru", requiredCharacters = "", subtractGroup = "Latin" },
+                new LocalizationCharsetGroup { name = "Japanese", languageCodes = "ja", requiredCharacters = "", subtractGroup = "Latin" }
+            };
+
+            var charsets = LocalizationCharsetExporter.BuildCharsets(json, groups);
+
+            Assert.That(charsets["Latin"], Is.EqualTo(" !ABCDEFGHZ"));
+            Assert.That(charsets["Cyrillic"], Is.EqualTo("R"));
+            Assert.That(charsets["Japanese"], Is.EqualTo("J"));
+        }
+
+        [Test]
+        public void BuildCharsetsSubtractsLatinBeforeOrAfterDependentGroupsWithoutReadingFilesOrAtlases()
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"key\":{\"en\":\"A\",\"ru\":\"AB\u0416\",\"ja\":\"AB\u65E5\"}}}";
+            var groups = new[]
+            {
+                new LocalizationCharsetGroup { name = "Cyrillic", languageCodes = "ru", requiredCharacters = "Z", subtractGroup = "Latin" },
+                new LocalizationCharsetGroup { name = "Japanese", languageCodes = "ja", requiredCharacters = "Z", subtractGroup = "Latin" },
+                new LocalizationCharsetGroup { name = "Latin", languageCodes = "en", requiredCharacters = "BZ" }
+            };
+
+            var forward = LocalizationCharsetExporter.BuildCharsets(json, groups);
+            var reverse = LocalizationCharsetExporter.BuildCharsets(json, groups.Reverse().ToArray());
+
+            Assert.That(forward["Latin"], Is.EqualTo(" ABZ"));
+            Assert.That(forward["Cyrillic"], Is.EqualTo("\u0416"));
+            Assert.That(forward["Japanese"], Is.EqualTo("\u65E5"));
+            foreach (var group in groups)
+                Assert.That(reverse[group.name], Is.EqualTo(forward[group.name]));
+        }
+
+        [Test]
+        public void BuildCharsetsFilteredGroupsKeepKeySelectionWithoutClaimingUnassignedLanguages()
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"language.name\":{\"ja\":\"A\u65E5\"},\"other\":{\"ja\":\"B\"}}}";
+            var groups = new[]
+            {
+                new LocalizationCharsetGroup { name = "Latin", languageCodes = "en", requiredCharacters = "", includeUnassignedLanguages = true },
+                new LocalizationCharsetGroup { name = "LanguageNamesJa", languageCodes = "ja", keys = "language.name", requiredCharacters = "", subtractGroup = "Latin" }
+            };
+
+            var charsets = LocalizationCharsetExporter.BuildCharsets(json, groups);
+
+            Assert.That(charsets["Latin"], Is.EqualTo(" AB\u65E5"));
+            Assert.That(charsets["LanguageNamesJa"], Is.Empty);
+        }
+
+        [Test]
+        public void BuildCharsetsSubtractsSupplementaryCharactersWithoutSplittingSurrogates()
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"key\":{\"en\":\"\U0001F600\",\"ja\":\"\U0001F600\U00020000\"}}}";
+            var groups = new[]
+            {
+                new LocalizationCharsetGroup { name = "Latin", languageCodes = "en", requiredCharacters = "" },
+                new LocalizationCharsetGroup { name = "Japanese", languageCodes = "ja", requiredCharacters = "", subtractGroup = "Latin" }
+            };
+
+            Assert.That(LocalizationCharsetExporter.BuildCharsets(json, groups)["Japanese"], Is.EqualTo("\U00020000"));
+        }
+
+        [TestCase("Unknown")]
+        [TestCase("Latin")]
+        public void BuildCharsetsRejectsMissingOrSelfSubtraction(string subtractGroup)
+        {
+            var groups = new[] { new LocalizationCharsetGroup { name = "Latin", languageCodes = "en", subtractGroup = subtractGroup } };
+
+            Assert.Throws<ArgumentException>(() => LocalizationCharsetExporter.BuildCharsets("{\"Meta\":{},\"localization\":{}}", groups));
+        }
+
+        [Test]
+        public void BuildCharsetsRejectsSubtractionChainsAndDuplicateGroupNames()
+        {
+            var groups = new[]
+            {
+                new LocalizationCharsetGroup { name = "Latin", languageCodes = "en" },
+                new LocalizationCharsetGroup { name = "Cyrillic", languageCodes = "ru", subtractGroup = "Latin" },
+                new LocalizationCharsetGroup { name = "Japanese", languageCodes = "ja", subtractGroup = "Cyrillic" }
+            };
+            const string json = "{\"Meta\":{},\"localization\":{}}";
+
+            Assert.Throws<ArgumentException>(() => LocalizationCharsetExporter.BuildCharsets(json, groups));
+            Assert.Throws<ArgumentException>(() => LocalizationCharsetExporter.BuildCharsets(json, new[] { groups[0], groups[0] }));
+        }
+
+        [Test]
+        public void ResolveOutputPathsAcceptsUniqueTextAssetsInAnyAssetsFolderWithoutRenamingThem()
+        {
+            var paths = new[] { "Assets/CustomCharsets/AnyName.txt", "Assets/Resources/AnyFont/AnotherName.txt", Path.Combine(Application.dataPath, "ThirdName.txt") };
+
+            var resolved = LocalizationCharsetExporter.ResolveOutputPaths(paths);
+
+            Assert.That(resolved, Is.EqualTo(new[]
+            {
+                Path.GetFullPath(Path.Combine(Application.dataPath, "CustomCharsets/AnyName.txt")),
+                Path.GetFullPath(Path.Combine(Application.dataPath, "Resources/AnyFont/AnotherName.txt")),
+                Path.GetFullPath(Path.Combine(Application.dataPath, "ThirdName.txt"))
+            }));
+        }
+
+        [TestCase("Assets/../outside.txt")]
+        [TestCase("AssetsBackup/charset.txt")]
+        [TestCase("Packages/AnyPackage/charset.txt")]
+        [TestCase("Assets/Charsets/characters.json")]
+        [TestCase("")]
+        [TestCase(null)]
+        public void ResolveOutputPathsRejectsNonTextFilesAndPathsOutsideAssets(string path)
+        {
+            Assert.Throws<ArgumentException>(() => LocalizationCharsetExporter.ResolveOutputPaths(new[] { path }));
+        }
+
+        [TestCase("Assets/Charsets/characters.txt", "Assets/Charsets/./characters.txt")]
+        [TestCase("Assets/Charsets/characters.txt", "Assets/Charsets/CHARACTERS.txt")]
+        public void ResolveOutputPathsRejectsDuplicateNormalizedOrCaseInsensitivePaths(string first, string second)
+        {
+            Assert.Throws<ArgumentException>(() => LocalizationCharsetExporter.ResolveOutputPaths(new[] { first, second }));
         }
     }
 }

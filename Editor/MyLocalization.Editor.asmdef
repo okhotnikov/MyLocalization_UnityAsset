@@ -2,7 +2,8 @@
     "name": "MyLocalization.Editor",
     "references": [
         "GUID:1989ce5e69a8741138f0a0ec5373de31",
-        "Unity.TextMeshPro"
+        "Unity.TextMeshPro",
+        "Unity.TextMeshPro.Editor"
     ],
     "includePlatforms": [
         "Editor"

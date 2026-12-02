@@ -36,132 +36,155 @@ Using .tgz archive
 
 ## Localization fonts
 
-Open **Window > MyLocalization Font Tools** to export character sets and generate
-static TextMeshPro font assets. Settings are saved in
-`ProjectSettings/MyLocalizationFonts.asset`.
+Open **Window > MyLocalization Font Tools** to export character sets for TMP
+Font Asset Creator. Update existing atlases in Font Asset Creator or with the TMP
+atlas updater described below. The package no longer includes a font generator.
 
 ### Character groups
 
-Each group selects language codes, an optional `keys` filter, required characters
-and a unique `.txt` output path. The defaults cover Latin, Cyrillic, Japanese,
-Korean, Simplified Chinese and Traditional Chinese. At most one group can include
-languages not assigned to another full group; the default Latin group does this.
-A language cannot belong to multiple full groups. Groups with a key filter
-supplement full groups without claiming their languages, so they may reuse those
-languages and do not exclude them from the default group. Paths are relative to
-the Unity project root, or absolute.
+Select a JSON config with **Browse...**, or enter its path and click **Load
+config**. The window remembers the selected path in EditorPrefs separately for
+each project. Edit groups, use **Preview and check coverage**, then **Build all
+charsets**. Click **Save config** after edits so batch runs use the same settings.
+New groups default to a `.txt` file beside the selected config.
 
-`keys` is a comma-separated list of exact, case-sensitive localization keys, such
-as `language.name,menu.play`. Whitespace around each key and empty entries are
-ignored. An empty filter collects all keys; a non-empty filter reads only matching
-entries and does not match prefixes.
-
-The exporter reads the complete dictionary at `Settings.DictionaryAssetsFilePath`
-and collects characters from the matching keys for the selected languages,
-including `language.name` when selected. It skips metadata, key names, whole-value
-English references, markup, nested placeholders and control characters. Text inside `<noparse>` keeps
-literal tags. Space and required characters are included before optional
-subtraction; output is unique and sorted by Unicode code point.
-
-Use **Preview and check coverage** to review additions, removals and optional font
-coverage, then **Export all charsets** to write UTF-8 files without a BOM.
-**Check coverage in Font / TMP** reports missing characters in a source `Font` or
-`TMP_FontAsset`.
-**Subtract main TMP coverage** removes characters already in that TMP asset's
-character table. These checks use the selected asset only, without its fallback
-chain or dynamic glyph insertion. Source fonts must have readable font data.
-
-### Static atlas generation
-
-Choose a source `Font`, a charset file, a reference `TMP_FontAsset` and an output
-`.asset` path inside `Assets`. The reference supplies the render mode, packing
-mode, atlas dimensions, face point size and padding ratio. Point size `0` uses
-the reference face size, `-1` searches for the largest size that fits the available
-glyphs in one atlas, and a positive value selects an explicit size. Atlas width
-and height `0` use the reference dimensions. Padding `0` scales the reference
-padding with the selected point size, rounded to at least one pixel; a positive
-value overrides it.
-
-**Generate static font** writes a single static atlas, material and glyph data.
-Regeneration preserves the existing font asset and its first atlas and material
-sub-assets; an existing font with external atlas or material assets is rejected.
-OpenType feature tables are cleared, and multi-atlas generation is disabled.
-The report lists characters missing from the source and excluded from the atlas.
-With an empty **Language**, the result is added as a static fallback to the
-selected main fonts.
-
-Batch generation uses the same implementation:
-
-```bash
-"<Unity executable>" -batchmode -quit -projectPath "<project path>" \
-  -executeMethod MLoc.Editor.LocalizationFontGenerator.RunBatch \
-  -localizationFontJobs "<json path>"
-```
-
-The JSON root requires a non-empty `jobs` array. For example:
+The JSON root requires a non-empty `groups` array. For example:
 
 ```json
 {
-  "exportCharsets": true,
   "groups": [
+    {
+      "name": "Latin",
+      "languageCodes": "en,es,de,fr,it,pt,tr",
+      "keys": "",
+      "requiredCharacters": "0123456789.,:;!?+-*/%()[]_",
+      "outputPath": "Assets/LocalizationCharsets/Latin.txt",
+      "includeUnassignedLanguages": true,
+      "coverageFont": "Assets/Fonts/Main.ttf",
+      "subtractGroup": ""
+    },
     {
       "name": "Japanese",
       "languageCodes": "ja",
       "keys": "",
       "requiredCharacters": "0123456789.,:;!?+-*/%()[]_",
-      "outputPath": "LocalizationCharsets/Japanese.txt",
+      "outputPath": "Assets/LocalizationCharsets/Japanese.txt",
       "includeUnassignedLanguages": false,
       "coverageFont": "Assets/Fonts/Japanese.ttf",
-      "subtractFont": "Assets/Fonts/Main SDF.asset"
-    }
-  ],
-  "jobs": [
-    {
-      "sourceFontPath": "Assets/Fonts/Japanese.ttf",
-      "charsetPath": "LocalizationCharsets/Japanese.txt",
-      "referenceFontPath": "Assets/Fonts/Main SDF.asset",
-      "outputPath": "Assets/Resources/LocalizationFonts/ja/Regular.asset",
-      "pointSize": 0,
-      "atlasWidth": 0,
-      "atlasHeight": 0,
-      "padding": 0,
-      "language": "ja",
-      "fallbackFontPaths": ["Assets/Fonts/Main SDF.asset"]
+      "subtractGroup": "Latin"
     }
   ]
 }
 ```
 
-`groups` is optional; when present, it triggers charset export before generation.
-With `exportCharsets: true` and no `groups`, saved editor groups are exported.
-Each group's optional `keys` field uses the same exact comma-separated filter as
-the editor; an omitted or empty value collects all keys.
-`coverageFont` and `subtractFont` are optional asset paths. Omitted
-`requiredCharacters` uses the default punctuation and digits. Job size overrides
-default to `0`. `language` and `fallbackFontPaths` are optional for static jobs.
-The batch throws after generation if any result has missing or excluded
-characters; generated assets may already have been written.
+Each group needs a unique name and a unique `.txt` output path inside `Assets/`.
+Paths are relative to the Unity project root, or absolute. At most one group can
+include languages not assigned to another full group. A language cannot belong
+to multiple full groups. Groups with a key filter supplement full groups without
+claiming their languages, so they may reuse those languages and do not exclude
+them from the default group.
 
-After all batch jobs finish, each generated asset receives a mapped copy of its
-reference's `fontWeightTable`. Each regular or italic typeface entry maps to an
-asset generated in the same batch for the same resolved charset path, whose
-reference is that typeface or whose `fallbackFontPaths` contains it. Multiple
-matching assets cause an error. A missing match logs a warning and leaves the
-entry empty; empty reference entries stay empty.
+`keys` is a comma-separated list of exact, case-sensitive localization keys, such
+as `language.name,menu.play`. Whitespace around keys and empty entries are
+ignored. An empty filter collects all keys; a non-empty filter reads only matching
+entries and does not match prefixes.
 
-These tables let Bold/Italic text select the generated typefaces. Without them,
-TMP can use a Regular fallback with synthetic styles. This transfer runs only in
-batch generation, including **Run JSON batch...**; **Generate static font** does
-not transfer weight tables.
+The exporter reads the complete dictionary at `Settings.DictionaryAssetsFilePath`
+and collects characters from the matching keys for the selected languages. It
+skips metadata, key names, whole-value English references, markup, nested
+placeholders and control characters. Text inside `<noparse>` keeps literal tags.
+Space and required characters are included before optional subtraction; output
+is unique and sorted by Unicode code point.
+
+`subtractGroup` optionally names another group whose complete charset is
+subtracted in memory. That group must exist, must differ from the current group
+and must have no subtraction of its own. Results do not depend on group order,
+exported files or atlas contents.
+
+`coverageFont` is an optional asset path to a source `Font` or `TMP_FontAsset`.
+Coverage checks use that asset only, without fallbacks or dynamic glyph insertion;
+they report missing characters without changing the charset. Source fonts must
+have readable font data. The window report also lists added and removed symbols.
+
+Exported TextAssets contain literal UTF-8 characters without a BOM or trailing
+newline. Literal escape sequences such as `\uXXXX` or `\UXXXXXXXX` (with hex
+digits) are rejected because TMP Characters from File interprets them as escapes.
+
+Batch export uses the same JSON config:
+
+```bash
+"<Unity executable>" -batchmode -quit -projectPath "<project path>" \
+  -executeMethod MLoc.Editor.LocalizationCharsetExporter.RunBatch \
+  -localizationCharsets "<json>"
+```
+
+### Update atlases manually
+
+Select an existing TMP font asset and open **Font Asset Creator** through
+**Update Atlas Texture**. Check the source font, select **Characters from File**
+and the exported `.txt`, choose **Custom Size**, set padding in **px**, then
+**Generate Font Atlas** and **Save**. If characters are missing or do not fit,
+adjust the settings and generate again before saving. Verify text and outlines
+in the project UI.
+
+Saving updates the existing asset and its first atlas texture, preserving their
+references and GUID. Related materials are updated; fallback and font weight
+tables are preserved. Additional atlas textures are removed when saving an
+existing multi-texture asset, so use a single atlas. Enabling **Get Font Features**
+rebuilds the feature table.
+
+### Update atlases programmatically
+
+Export charsets first. Save each existing TMP asset's Creation Settings with
+**Characters from File**, the appropriate TextAsset, **Custom Size**, padding in
+**px**, a source font, render mode and atlas dimensions. The updater reads these
+settings and the referenced TextAsset, rather than the saved `characterSequence`.
+Close the project's Editor before running:
+
+```bash
+"<Unity executable>" -batchmode -quit -projectPath "<project path>" \
+  -executeMethod MLoc.Editor.LocalizationTmpFontAtlasUpdater.RunBatch \
+  -tmpFontAssetFolder "<Assets/...>"
+```
+
+The folder must exist inside `Assets/`; the search is recursive. Assets with a
+Character Set other than Characters from File, or without a Character File GUID,
+are skipped with a message. Selected assets require a dynamic source `Font` with
+Include Font Data, a non-empty character TextAsset without Unicode escapes, a
+material referencing the asset's only atlas texture, a positive Custom Size and
+atlas dimensions, non-negative padding and face index, and a valid render mode.
+Auto Sizing and percentage padding are rejected. Legacy `paddingMode=0` is treated
+as px, matching Creator; the current px value is `2`.
+
+Generation uses a temporary TMP asset with Dynamic population,
+`ClearFontAssetData`, `TryAddCharacters`, then Static population. Missing
+characters, incomplete coverage or atlas overflow leave the original asset
+unchanged and unsaved. On the first error, the batch logs the exception and exits
+with code `1`; earlier successful assets remain saved. A successful batch exits
+with code `0`. Logs include requested characters, resulting characters and glyphs,
+missing and uncovered characters, and packing rectangle area including padding.
+
+Successful updates preserve the existing font GUID and texture/material fileIDs,
+fallback tables and font weight tables. Related materials receive updated atlas
+size, gradient scale and weight values. The atlas is saved as non-readable.
+Font features are rebuilt when enabled in Creation Settings. The updater does
+not create new font assets. It uses TMP APIs for generation, with reflection for
+atlas readability, material lookup and nonzero face indices; these internal
+services must remain available after Unity/TMP updates.
+
+Creator and the updater can pack the same requested glyphs differently. If a
+complete charset does not fit through batch, try Creator manually. Verify the
+resulting text and outlines in the project UI in both cases.
 
 ### Language fallback fonts
 
-Set **Language** to a supported language code and select at least one main TMP
-font to register a language fallback. The output must be inside a `Resources`
-folder. Generation creates or updates
-`Assets/Resources/MyLocalization/LanguageFontFallbacks.asset`, recording the main
-font, language and extensionless Resources path. It removes direct references to
-that generated fallback from the selected main fonts' static fallback tables.
+Maintain a `LocalizationFontFallbackConfig` asset at
+`Assets/Resources/MyLocalization/LanguageFontFallbacks.asset`. Each serialized
+entry contains a main TMP font, language code and extensionless Resources path
+for its fallback. Edit entries in the existing asset's Inspector, or use
+`LocalizationFontFallbackConfig.Register(mainFont, language, resourcePath)` from
+Editor code and save the configuration asset. Configure static fallback and font
+weight tables directly on the TMP assets as needed; atlas updates preserve them.
 
 At runtime, the package loads the configuration from
 `MyLocalization/LanguageFontFallbacks`. It loads configured fallback fonts only
@@ -179,18 +202,16 @@ service uses these APIs to wait for localization instead of forcing its creation
 
 ### Unity version compatibility
 
-Static atlas generation and JSON batch jobs require **Unity 6000.3 or newer**.
-They use internal `FontEngine` APIs based on `FontFaceHandle`, introduced in
-6000.3. On older versions, generation controls are disabled and the generation
-and batch APIs report that this Unity version is unsupported before writing any
-files, including batch charset exports. The package minimum remains Unity 2023.2.
+The package minimum remains **Unity 2023.2**. The TMP atlas updater requires
+**Unity 6000.0 or newer**, based on uGUI source checks for 6000.0, 6000.2 and
+6000.3; 6000.1 was not checked. The updater has only been run in the source project
+with **Unity 6000.3.28f1**. On versions below 6000.0, its batch entry point logs
+`TMP atlas update requires Unity 6000.0 or newer.` and exits with code `1`; outside
+batchmode it throws `NotSupportedException` with the same message.
 
-Internal `FontEngine` signatures and `TMP_FontAsset.SourceFont_EditorRef` are not
-public contracts. Check the adapter against Unity's implementation after updating
-Unity.
-
-The tools have been validated only with **Unity 6000.3.28f1**. Character groups and
-runtime language fallback fonts have not been tested on versions below 6000.3.
+Other font tools and runtime language fallbacks have not been tested below
+6000.3. Compatibility of the charset exporter and window APIs with 2023.2 remains
+unverified.
 
 ## Features
 - Easy-to-use localization system

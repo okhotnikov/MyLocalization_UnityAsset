@@ -1,10 +1,9 @@
 # Changelog
 
-- feat(Editor): Add exact key filters for supplementary localization charset groups
-- fix(Editor): Map reference font weight tables to generated typefaces after JSON batch jobs
+- feat(Editor): Add JSON charset configuration with project-specific config selection, exact key filters, group subtraction and UTF-8 TextAsset export inside Assets
+- feat(Editor): Add in-place TMP atlas updates from Creation Settings with a batch entry point requiring Unity 6000.0+
 - fix(Runtime): Retain loaded language font fallbacks and prioritize static fonts, active language and previously loaded fonts
 - feat(Runtime): Expose and change a localization target key from code with LocalizationKey and SetLocalizationKey
-- feat(Editor): Add localization charset groups, UTF-8 export and static TMP atlas generation with JSON batch jobs (generation requires Unity 6000.3+)
 - feat(Runtime): Load language-specific TMP fallbacks from Resources and expose singleton creation notifications
 - feat(Runtime): Add deterministic metadata and a versioned localization JSON container for remote delivery
 - fix(Editor): Preserve Assets-relative credential paths while keeping secrets out of Assets and Packages
