@@ -14,7 +14,9 @@ namespace MLoc.Editor
         public string outputPath;
         public bool includeUnassignedLanguages;
         public string coverageFont;
+        public string includeGroups;
         public string subtractGroup;
+        public bool addUpperCaseForms;
     }
 
     [Serializable]

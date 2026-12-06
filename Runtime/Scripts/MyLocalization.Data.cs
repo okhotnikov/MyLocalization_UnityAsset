@@ -36,6 +36,9 @@ namespace MLoc
         public event Action<MyLocalizationDictionary> OnLanguageChanged;
         public event Action<LanguageCode> OnPreviewLanguageChanged;
 
+        // The host reporter must log a recoverable error. Missing or failing reporters fall back to the console.
+        public static Action<Exception> SubscriberExceptionReporter { get; set; }
+
         private static MyLocalization _instance;
 
         // Raised after publishing the singleton, before its first Sync.

@@ -199,7 +199,7 @@ namespace MLoc.Editor
 
             var language = Settings.GetSystemLanguage(GetDisplayedLanguage(_localization)).ToString();
             var mode = Application.isPlaying ? "RUNTIME" : "PREVIEW";
-            _labelActiveDictionary.text = $"{language.ToUpperInvariant()} · {mode}";
+            _labelActiveDictionary.text = $"{language.ToUpperInvariant()} \u00B7 {mode}";
         }
 
         private static LanguageCode GetDisplayedLanguage(MyLocalization localization)

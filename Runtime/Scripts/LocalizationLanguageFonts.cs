@@ -6,6 +6,8 @@ namespace MLoc
     using MLoc.Data;
     using TMPro;
     using UnityEngine;
+    using UnityEngine.SceneManagement;
+    using UnityEngine.UI;
 
     public static class LanguageFontFallbackOrder
     {
@@ -26,9 +28,16 @@ namespace MLoc
     {
         private static readonly Dictionary<TMP_FontAsset, List<TMP_FontAsset>> _originalTables = new();
         private static readonly Dictionary<TMP_FontAsset, List<TMP_FontAsset>> _added = new();
-        private static readonly Dictionary<string, TMP_FontAsset> _loaded = new(StringComparer.Ordinal);
+        private static readonly HashSet<TMP_FontAsset> _replacementMains = new();
+        private static readonly TMP_Text[] _pendingTexts = new TMP_Text[256];
         private static LocalizationFontFallbackConfig _configuration;
         private static MyLocalization _localization;
+        private static LanguageCode _language;
+        private static bool _hasLanguage;
+        private static bool _hasActiveReplacements;
+        private static bool _rescanTexts;
+        private static int _pendingCount;
+        private static TMP_Text _rebuildingText;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetState() => Shutdown();
@@ -39,6 +48,9 @@ namespace MLoc
             _configuration = Resources.Load<LocalizationFontFallbackConfig>(LocalizationFontFallbackConfig.ResourcePath);
             if (_configuration == null)
                 return;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            TMPro_EventManager.TEXT_CHANGED_EVENT.Add(OnTextChanged);
+            Canvas.preWillRenderCanvases += PrepareRenderCallback;
             MyLocalization.InstanceCreated += OnInstanceCreated;
             if (MyLocalization.TryGetInstance(out var localization)) OnInstanceCreated(localization);
         }
@@ -65,10 +77,22 @@ namespace MLoc
             try
             {
                 Apply(dictionary.LangCode);
+                _language = dictionary.LangCode;
+                _hasLanguage = true;
+                _replacementMains.Clear();
+                _hasActiveReplacements = false;
+                foreach (var entry in _configuration.Replacements)
+                {
+                    if (entry == null || entry.mainFont == null)
+                        continue;
+                    _replacementMains.Add(entry.mainFont);
+                    if (entry.language == _language) _hasActiveReplacements = true;
+                }
+                if (CanReplaceTexts()) ReplaceAllTexts(false);
             }
             catch (Exception exception)
             {
-                Debug.LogWarning($"Unable to apply localization font fallbacks: {exception.Message}");
+                Debug.LogWarning($"Unable to apply localization fonts: {exception.Message}");
             }
         }
 
@@ -81,27 +105,9 @@ namespace MLoc
             {
                 if (entry == null || entry.mainFont == null || entry.language != language || string.IsNullOrWhiteSpace(entry.resourcePath))
                     continue;
-                if (!_loaded.TryGetValue(entry.resourcePath, out var fallback) || fallback == null)
-                {
-                    fallback = Resources.Load<TMP_FontAsset>(entry.resourcePath);
-                    if (fallback == null)
-                    {
-                        Debug.LogWarning($"Localization fallback font was not found in Resources: {entry.resourcePath}.");
-                        continue;
-                    }
-                    _loaded[entry.resourcePath] = fallback;
-                }
-                if (fallback == entry.mainFont)
-                {
-                    Debug.LogWarning("A localization font cannot be its own fallback.");
+                if (desired.ContainsKey(entry.mainFont))
                     continue;
-                }
-                if (!desired.TryGetValue(entry.mainFont, out var fonts))
-                {
-                    fonts = new List<TMP_FontAsset>();
-                    desired.Add(entry.mainFont, fonts);
-                }
-                fonts.Add(fallback);
+                desired.Add(entry.mainFont, LanguageFontReplacement.GetLanguageFallbacks(_configuration, language, entry.mainFont).ToList());
             }
             if (desired.Count == 0 && _added.Count == 0)
                 return;
@@ -156,14 +162,142 @@ namespace MLoc
             }
         }
 
+        private static bool CanReplaceTexts() => Application.isPlaying && _hasLanguage && _configuration != null && (_hasActiveReplacements || LanguageFontReplacement.HasLoadedReplacements);
+
+        private static bool CanReplaceText(TMP_Text text)
+        {
+            if (text == null || !text.gameObject.scene.IsValid())
+                return false;
+#if UNITY_EDITOR
+            var scene = text.gameObject.scene;
+            if (UnityEditor.SceneManagement.EditorSceneManager.IsPreviewScene(scene))
+                return false;
+            var stage = UnityEditor.SceneManagement.PrefabStageUtility.GetCurrentPrefabStage();
+            if (stage != null && stage.scene == scene)
+                return false;
+#endif
+            return true;
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (!CanReplaceTexts())
+                return;
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                foreach (var text in root.GetComponentsInChildren<TMP_Text>(true)) ReplaceText(text, false);
+            }
+        }
+
+        private static void ReplaceAllTexts(bool rebuild)
+        {
+            foreach (var text in UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                ReplaceText(text, rebuild);
+        }
+
+        private static void PrepareRenderCallback()
+        {
+            if (!CanReplaceTexts())
+                return;
+            foreach (var text in UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (!CanReplaceText(text) || !text.isActiveAndEnabled)
+                    continue;
+                // Subscribe after CanvasUpdateRegistry.PerformUpdate and TMP_UpdateManager.DoRebuilds.
+                // Registering this text also adds one Prelayout pass, which can update autoSizeTextContainer sizeDelta.
+                _ = CanvasUpdateRegistry.instance;
+                TMP_UpdateManager.RegisterTextElementForLayoutRebuild(text);
+                Canvas.willRenderCanvases += ProcessPendingTexts;
+                Canvas.preWillRenderCanvases -= PrepareRenderCallback;
+                break;
+            }
+        }
+
+        private static void OnTextChanged(UnityEngine.Object changed)
+        {
+            if (!CanReplaceTexts() || changed is not TMP_Text text || text == _rebuildingText || !CanReplaceText(text))
+                return;
+            var font = text.font;
+            if (font == null || (!_replacementMains.Contains(font) && !LanguageFontReplacement.IsLoadedReplacement(font)))
+                return;
+            // Overflow is handled by a scene scan outside the TMP rebuild without allocating in this callback.
+            if (_pendingCount == _pendingTexts.Length)
+                _rescanTexts = true;
+            else
+                _pendingTexts[_pendingCount++] = text;
+        }
+
+        private static void ProcessPendingTexts()
+        {
+            if (!CanReplaceTexts())
+                return;
+            do
+            {
+                for (var index = 0; index < _pendingCount; index++)
+                {
+                    var text = _pendingTexts[index];
+                    _pendingTexts[index] = null;
+                    ReplaceText(text, true);
+                }
+                _pendingCount = 0;
+                if (!_rescanTexts)
+                    break;
+                _rescanTexts = false;
+                ReplaceAllTexts(true);
+            } while (_pendingCount > 0 || _rescanTexts);
+        }
+
+        private static void ReplaceText(TMP_Text text, bool rebuild)
+        {
+            if (!CanReplaceText(text))
+                return;
+            try
+            {
+                if (!LanguageFontReplacement.Apply(_configuration, _language, text) || !rebuild || !text.isActiveAndEnabled)
+                    return;
+                _rebuildingText = text;
+                if (text is TextMeshProUGUI uiText)
+                    uiText.Rebuild(CanvasUpdate.PreRender);
+                else
+                    text.ForceMeshUpdate();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"Unable to replace localized text '{text.name}': {exception.Message}");
+            }
+            finally
+            {
+                _rebuildingText = null;
+            }
+        }
+
         private static void Shutdown()
         {
             MyLocalization.InstanceCreated -= OnInstanceCreated;
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            TMPro_EventManager.TEXT_CHANGED_EVENT.Remove(OnTextChanged);
+            Canvas.preWillRenderCanvases -= PrepareRenderCallback;
+            Canvas.willRenderCanvases -= ProcessPendingTexts;
             if (_localization != null)
             {
                 _localization.OnDictionaryChanged -= OnDictionaryChanged;
                 _localization.OnLanguageChanged -= OnDictionaryChanged;
                 _localization = null;
+            }
+            // Apply also accepts texts in preview scenes and Prefab Stage, including hidden objects.
+            foreach (var text in Resources.FindObjectsOfTypeAll<TMP_Text>())
+            {
+                if (text == null || !text.gameObject.scene.IsValid())
+                    continue;
+                try
+                {
+                    var source = LanguageFontReplacement.GetSourceFont(text.font);
+                    if (text.font != source) text.font = source;
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogWarning($"Unable to restore localized text '{text.name}': {exception.Message}");
+                }
             }
             var changed = new HashSet<TMP_FontAsset>();
             foreach (var pair in _originalTables)
@@ -180,7 +314,15 @@ namespace MLoc
             }
             _originalTables.Clear();
             _added.Clear();
-            _loaded.Clear();
+            LanguageFontReplacement.ResetState();
+            _replacementMains.Clear();
+            Array.Clear(_pendingTexts, 0, _pendingTexts.Length);
+            _pendingCount = 0;
+            _rescanTexts = false;
+            _rebuildingText = null;
+            _hasActiveReplacements = false;
+            _hasLanguage = false;
+            _language = LanguageCode.xx;
             _configuration = null;
             if (changed.Count > 0) MarkActiveTextsDirty(changed);
         }

@@ -1,5 +1,11 @@
 # Changelog
 
+- feat(Editor): Combine charset groups with includeGroups and optionally add culture-independent upper-case forms for TMP UpperCase and SmallCaps
+- feat(Runtime): Replace fonts and material presets per language and apply text-language fallbacks to native language names
+- fix(Runtime): Report subscriber failures as recoverable errors through SubscriberExceptionReporter without interrupting notifications
+- fix(Runtime): Preserve legacy Icelandic language tags after removing the non-ASCII LanguageCode alias
+- fix(Runtime): Log corrupted dictionary parsing once as an error without raising an exception log
+- fix(Editor): Escape non-ASCII UI literals while preserving displayed text
 - feat(Editor): Add JSON charset configuration with project-specific config selection, exact key filters, group subtraction and UTF-8 TextAsset export inside Assets
 - feat(Editor): Add in-place TMP atlas updates from Creation Settings with a batch entry point requiring Unity 6000.0+
 - fix(Runtime): Retain loaded language font fallbacks and prioritize static fonts, active language and previously loaded fonts

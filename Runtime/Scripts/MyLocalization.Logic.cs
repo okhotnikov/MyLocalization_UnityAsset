@@ -205,7 +205,7 @@ namespace MLoc
                 }
                 catch (Exception exception)
                 {
-                    Debug.LogException(exception);
+                    ReportSubscriberException(exception);
                 }
             }
         }
@@ -223,8 +223,25 @@ namespace MLoc
                 }
                 catch (Exception exception)
                 {
-                    Debug.LogException(exception);
+                    ReportSubscriberException(exception);
                 }
+            }
+        }
+
+        private static void ReportSubscriberException(Exception exception)
+        {
+            var reporter = SubscriberExceptionReporter;
+            try
+            {
+                if (reporter != null)
+                    reporter(exception);
+                else
+                    Debug.LogError(exception);
+            }
+            catch (Exception reportingException)
+            {
+                Debug.LogError(exception);
+                Debug.LogError($"Unable to report localization subscriber exception: {reportingException}");
             }
         }
 
@@ -917,8 +934,7 @@ namespace MLoc
             }
             catch (Exception ex)
             {
-                Debug.LogError($"{Settings.DictionaryFileName} is corrupted. Falling back to default dictionary.");
-                Debug.LogException(ex);
+                Debug.LogError($"{Settings.DictionaryFileName} is corrupted. Falling back to default dictionary. {ex.Message}");
                 return null;
             }
         }

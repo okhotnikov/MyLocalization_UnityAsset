@@ -146,14 +146,14 @@ namespace MLoc.Editor
 
             if (_report.IsFailure)
             {
-                eyebrow.text = "GOOGLE SHEETS · IMPORT INTERRUPTED";
+                eyebrow.text = "GOOGLE SHEETS \u00B7 IMPORT INTERRUPTED";
                 title.text = "Localization import failed";
                 summary.text = "The local dictionary was not changed. Review the error details below.";
                 status.text = "CRITICAL";
                 return;
             }
 
-            eyebrow.text = "GOOGLE SHEETS · IMPORT REPORT";
+            eyebrow.text = "GOOGLE SHEETS \u00B7 IMPORT REPORT";
             switch (_report.Severity)
             {
                 case LocalizationImportSeverity.Critical:
@@ -178,10 +178,10 @@ namespace MLoc.Editor
 
         private void BindSnapshot()
         {
-            SetSnapshotValue("currentKeysValue", _report.IsFailure ? "—" : _report.CurrentKeyCount.ToString("N0"));
-            SetSnapshotValue("incomingKeysValue", _report.IsFailure ? "—" : _report.IncomingKeyCount.ToString("N0"));
-            SetSnapshotValue("currentLanguagesValue", _report.IsFailure ? "—" : _report.CurrentLanguageCount.ToString("N0"));
-            SetSnapshotValue("incomingLanguagesValue", _report.IsFailure ? "—" : _report.IncomingLanguageCount.ToString("N0"));
+            SetSnapshotValue("currentKeysValue", _report.IsFailure ? "\u2014" : _report.CurrentKeyCount.ToString("N0"));
+            SetSnapshotValue("incomingKeysValue", _report.IsFailure ? "\u2014" : _report.IncomingKeyCount.ToString("N0"));
+            SetSnapshotValue("currentLanguagesValue", _report.IsFailure ? "\u2014" : _report.CurrentLanguageCount.ToString("N0"));
+            SetSnapshotValue("incomingLanguagesValue", _report.IsFailure ? "\u2014" : _report.IncomingLanguageCount.ToString("N0"));
 
             BindChangeValue(
                 "addedChange", "addedValue", LocalizationImportIssue.AddedKeys,
@@ -283,7 +283,7 @@ namespace MLoc.Editor
             string title)
         {
             var row = rootVisualElement.Q<Button>(rowName);
-            rootVisualElement.Q<Label>(countName).text = "—";
+            rootVisualElement.Q<Label>(countName).text = "\u2014";
             rootVisualElement.Q<Label>(sampleName).text = "Not checked because the import was interrupted.";
             row.AddToClassList("ml-report-check-row--unchecked");
             row.SetEnabled(false);
@@ -377,7 +377,7 @@ namespace MLoc.Editor
             }
 
             var items = _issueItems[issue];
-            _detailsTitle.text = $"{_issueTitles[issue]} · {(items.Count == 0 ? "no issues" : items.Count.ToString("N0"))}";
+            _detailsTitle.text = $"{_issueTitles[issue]} \u00B7 {(items.Count == 0 ? "no issues" : items.Count.ToString("N0"))}";
             _detailsSummary.text = _issueDescriptions[issue];
             _detailsList.Clear();
             _copyDetailsButton.SetEnabled(items.Count > 0);
@@ -399,7 +399,7 @@ namespace MLoc.Editor
 
             if (items.Count > MaximumVisibleDetailItems)
             {
-                var remaining = new Label($"+ {items.Count - MaximumVisibleDetailItems:N0} more · Copy details to get the complete list");
+                var remaining = new Label($"+ {items.Count - MaximumVisibleDetailItems:N0} more \u00B7 Copy details to get the complete list");
                 remaining.AddToClassList("ml-report-details-more");
                 _detailsList.Add(remaining);
             }
@@ -477,7 +477,7 @@ namespace MLoc.Editor
             string activeClass)
         {
             var button = rootVisualElement.Q<Button>(containerName);
-            rootVisualElement.Q<Label>(valueName).text = _report.IsFailure ? "—" : items.Count.ToString("N0");
+            rootVisualElement.Q<Label>(valueName).text = _report.IsFailure ? "\u2014" : items.Count.ToString("N0");
             if (!_report.IsFailure && items.Count > 0)
                 button.AddToClassList(activeClass);
             if (_report.IsFailure)

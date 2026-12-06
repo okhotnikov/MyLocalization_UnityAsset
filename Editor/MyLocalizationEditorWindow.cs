@@ -121,7 +121,7 @@ namespace MLoc.Editor
             var languageCount = localization.DictionaryLangCodes.Distinct().Count();
             UpdateWorkspaceStatus(
                 mainContainer,
-                $"{languageCount} {(languageCount == 1 ? "LANGUAGE" : "LANGUAGES")} · READY",
+                $"{languageCount} {(languageCount == 1 ? "LANGUAGE" : "LANGUAGES")} \u00B7 READY",
                 false);
 
             CreateSettingsGUI(localization, mainContainer);
@@ -354,7 +354,7 @@ namespace MLoc.Editor
                     .Where(language =>
                         !entry.Value.TryGetValue(language, out var value) ||
                         string.IsNullOrWhiteSpace(value))
-                    .Select(language => $"{entry.Key}  ·  {language}"))
+                    .Select(language => $"{entry.Key}  \u00B7  {language}"))
                 .ToList();
             var brokenReferences = FindBrokenReferences(importedData);
 
@@ -467,7 +467,7 @@ namespace MLoc.Editor
             headingCopy.AddToClassList("ml-card-heading__copy");
             var title = new Label("Dictionary health");
             title.AddToClassList("ml-overview-title");
-            var summary = new Label($"{_allLocalizationKeys.Count:N0} keys · {languages.Count} languages · Updated {updatedAt}");
+            var summary = new Label($"{_allLocalizationKeys.Count:N0} keys \u00B7 {languages.Count} languages \u00B7 Updated {updatedAt}");
             summary.AddToClassList("ml-overview-summary");
             headingCopy.Add(title);
             headingCopy.Add(summary);
@@ -495,7 +495,7 @@ namespace MLoc.Editor
                     lowValue = 0,
                     highValue = 100,
                     value = stat.Completeness,
-                    title = $"{languageName} ({languageCode}) · {displayedCompleteness:0.##}% · {stat.Missing:N0} missing"
+                    title = $"{languageName} ({languageCode}) \u00B7 {displayedCompleteness:0.##}% \u00B7 {stat.Missing:N0} missing"
                 };
                 progressBar.tooltip = $"{stat.Filled:N0} of {_allLocalizationKeys.Count:N0} localization keys contain a value.";
                 progressBar.AddToClassList("ml-progress");
@@ -515,7 +515,7 @@ namespace MLoc.Editor
             validationTitle.AddToClassList("ml-validation-title");
             var validationDetails = new Label(issueCount == 0
                 ? "No missing translations, broken references or unsupported language columns were found."
-                : $"{totalMissingTranslations:N0} missing translations · {brokenReferences.Count:N0} broken references · {unsupportedLanguages.Count:N0} unsupported language columns");
+                : $"{totalMissingTranslations:N0} missing translations \u00B7 {brokenReferences.Count:N0} broken references \u00B7 {unsupportedLanguages.Count:N0} unsupported language columns");
             validationDetails.AddToClassList("ml-validation-details");
             validationCopy.Add(validationTitle);
             validationCopy.Add(validationDetails);

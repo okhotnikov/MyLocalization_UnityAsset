@@ -228,5 +228,163 @@ namespace MLoc.Editor.Tests
         {
             Assert.Throws<ArgumentException>(() => LocalizationCharsetExporter.ResolveOutputPaths(new[] { first, second }));
         }
+
+        [Test]
+        public void BuildCharsetsIncludesFullGroupsWithoutClaimingTheirLanguagesInAnyOrder()
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"key\":{\"en\":\"A\",\"de\":\"D\",\"ru\":\"AB\",\"ja\":\"J\"}}}";
+            var groups = new[]
+            {
+                new LocalizationCharsetGroup { name = "Combined", languageCodes = "ja", requiredCharacters = "!", includeGroups = " Latin, Cyrillic, Latin, , " },
+                new LocalizationCharsetGroup { name = "Latin", languageCodes = "en", requiredCharacters = "", includeUnassignedLanguages = true },
+                new LocalizationCharsetGroup { name = "Cyrillic", languageCodes = "ru", requiredCharacters = "Z\U00020000", subtractGroup = "Latin" }
+            };
+
+            var forward = LocalizationCharsetExporter.BuildCharsets(json, groups);
+            var reverse = LocalizationCharsetExporter.BuildCharsets(json, groups.Reverse().ToArray());
+
+            Assert.That(forward["Combined"], Is.EqualTo(" !ABDJZ\U00020000"));
+            Assert.That(reverse["Combined"], Is.EqualTo(forward["Combined"]));
+            Assert.That(forward["Latin"], Is.EqualTo(" AD"));
+            Assert.That(forward["Cyrillic"], Is.EqualTo("BZ\U00020000"));
+        }
+
+        [Test]
+        public void BuildCharsetsSubtractsAfterIncludingGroups()
+        {
+            var groups = new[]
+            {
+                new LocalizationCharsetGroup { name = "Combined", requiredCharacters = "C", includeGroups = "Source", subtractGroup = "Mask" },
+                new LocalizationCharsetGroup { name = "Source", requiredCharacters = "AB\U00020000", subtractGroup = "Base" },
+                new LocalizationCharsetGroup { name = "Base", requiredCharacters = "B\U00020000" },
+                new LocalizationCharsetGroup { name = "Mask", requiredCharacters = "C\U00020000" }
+            };
+
+            var charsets = LocalizationCharsetExporter.BuildCharsets("{\"Meta\":{},\"localization\":{}}", groups);
+
+            Assert.That(charsets["Combined"], Is.EqualTo("AB"));
+            Assert.That(charsets["Source"], Is.EqualTo("A"));
+        }
+
+        [TestCase("Unknown")]
+        [TestCase("Combined")]
+        public void BuildCharsetsRejectsMissingOrSelfInclusion(string includeGroups)
+        {
+            var groups = new[] { new LocalizationCharsetGroup { name = "Combined", includeGroups = includeGroups } };
+
+            Assert.Throws<ArgumentException>(() => LocalizationCharsetExporter.BuildCharsets("{\"Meta\":{},\"localization\":{}}", groups));
+        }
+
+        [TestCase("Leaf")]
+        [TestCase("Combined")]
+        public void BuildCharsetsRejectsInclusionChainsAndCycles(string sourceIncludes)
+        {
+            var groups = new[]
+            {
+                new LocalizationCharsetGroup { name = "Combined", includeGroups = "Source" },
+                new LocalizationCharsetGroup { name = "Source", includeGroups = sourceIncludes },
+                new LocalizationCharsetGroup { name = "Leaf" }
+            };
+
+            Assert.Throws<ArgumentException>(() => LocalizationCharsetExporter.BuildCharsets("{\"Meta\":{},\"localization\":{}}", groups));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase(" , , ")]
+        public void BuildCharsetsEmptyInclusionPreservesExistingExtraction(string includeGroups)
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"key\":{\"en\":\"A\"}}}";
+            var groups = new[] { new LocalizationCharsetGroup { name = "Group", languageCodes = "en", requiredCharacters = "!", includeGroups = includeGroups } };
+
+            Assert.That(LocalizationCharsetExporter.BuildCharsets(json, groups)["Group"], Is.EqualTo(" !A"));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BuildCharsetsInclusionStillRejectsDuplicateLanguageOwnersOrDefaultGroups(bool duplicateDefaults)
+        {
+            var groups = new[]
+            {
+                new LocalizationCharsetGroup { name = "Combined", languageCodes = duplicateDefaults ? "ja" : "ru", includeUnassignedLanguages = duplicateDefaults, includeGroups = "Source" },
+                new LocalizationCharsetGroup { name = "Source", languageCodes = "ru", includeUnassignedLanguages = duplicateDefaults }
+            };
+
+            Assert.Throws<ArgumentException>(() => LocalizationCharsetExporter.BuildCharsets("{\"Meta\":{},\"localization\":{}}", groups));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LoadGroupsReadsOptionalInclusionFromJson(bool includeField)
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"localization-charsets-{Guid.NewGuid():N}.json");
+            var field = includeField ? ",\"includeGroups\":\"Base\"" : "";
+            try
+            {
+                File.WriteAllText(path, "{\"groups\":[{\"name\":\"Combined\",\"requiredCharacters\":\"!\"" + field + "},{\"name\":\"Base\",\"requiredCharacters\":\"A\"}]}");
+                var groups = LocalizationCharsetExporter.LoadGroups(path);
+
+                Assert.That(groups[0].includeGroups ?? "", Is.EqualTo(includeField ? "Base" : ""));
+                Assert.That(LocalizationCharsetExporter.BuildCharsets("{\"Meta\":{},\"localization\":{}}", groups)["Combined"], Is.EqualTo(includeField ? " !A" : " !"));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [Test]
+        public void AddUpperCaseFormsAddsPairsOfLowerCaseLettersAndKeepsEverythingElse()
+        {
+            var result = LocalizationCharsetBuilder.AddUpperCaseForms(" 1a\u0451\u044A\u00E2\u011F\u00DF\u4E2D");
+
+            Assert.That(result, Is.EqualTo(LocalizationCharsetBuilder.ToText(LocalizationCharsetBuilder.GetCodePoints(" 1Aa\u00C2\u00E2\u011E\u011F\u00DF\u0401\u042A\u0451\u044A\u4E2D"))));
+        }
+
+        [Test]
+        public void AddUpperCaseFormsAddsTurkishDottedAndDotlessPairs()
+        {
+            Assert.That(LocalizationCharsetBuilder.GetCodePoints(LocalizationCharsetBuilder.AddUpperCaseForms("i")), Is.EquivalentTo(new uint[] { 'I', 'i', 0x130 }));
+            Assert.That(LocalizationCharsetBuilder.GetCodePoints(LocalizationCharsetBuilder.AddUpperCaseForms("\u0131")), Is.EquivalentTo(new uint[] { 'I', 0x131 }));
+        }
+
+        [TestCase("tr-TR")]
+        [TestCase("en-US")]
+        [TestCase("ru-RU")]
+        public void AddUpperCaseFormsDoesNotDependOnTheCultureOfTheMachine(string culture)
+        {
+            var previous = System.Globalization.CultureInfo.CurrentCulture;
+            try
+            {
+                System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
+                Assert.That(LocalizationCharsetBuilder.GetCodePoints(LocalizationCharsetBuilder.AddUpperCaseForms("i")), Is.EquivalentTo(new uint[] { 'I', 'i', 0x130 }));
+                Assert.That(LocalizationCharsetBuilder.GetCodePoints(LocalizationCharsetBuilder.AddUpperCaseForms("\u0131")), Is.EquivalentTo(new uint[] { 'I', 0x131 }));
+                Assert.That(LocalizationCharsetBuilder.GetCodePoints(LocalizationCharsetBuilder.AddUpperCaseForms("\u0451")), Is.EquivalentTo(new uint[] { 0x401, 0x451 }));
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentCulture = previous;
+            }
+        }
+
+        [Test]
+        public void BuildCharsetsAddsUpperCaseFormsOnlyToGroupsThatAskForThem()
+        {
+            const string json = "{\"Meta\":{},\"localization\":{\"key\":{\"ru\":\"\\u0451\",\"tr\":\"\\u00E2i\",\"ja\":\"\\u00E4\"}}}";
+            var groups = new[]
+            {
+                new LocalizationCharsetGroup { name = "Latin", languageCodes = "tr", requiredCharacters = "", addUpperCaseForms = true },
+                new LocalizationCharsetGroup { name = "Cyrillic", languageCodes = "ru", requiredCharacters = "", subtractGroup = "Latin", addUpperCaseForms = true },
+                new LocalizationCharsetGroup { name = "Combined", languageCodes = "", requiredCharacters = "", includeGroups = "Latin, Cyrillic", addUpperCaseForms = true },
+                new LocalizationCharsetGroup { name = "Plain", languageCodes = "ja", requiredCharacters = "", subtractGroup = "Latin" }
+            };
+
+            var charsets = LocalizationCharsetExporter.BuildCharsets(json, groups);
+
+            Assert.That(charsets["Latin"], Is.EqualTo(LocalizationCharsetBuilder.ToText(new uint[] { 32, 'I', 'i', 0x130, 0xC2, 0xE2 })));
+            Assert.That(charsets["Cyrillic"], Is.EqualTo(LocalizationCharsetBuilder.ToText(new uint[] { 0x401, 0x451 })));
+            Assert.That(LocalizationCharsetBuilder.GetCodePoints(charsets["Combined"]), Is.EquivalentTo(new uint[] { 32, 'I', 'i', 0x130, 0xC2, 0xE2, 0x401, 0x451 }));
+            Assert.That(charsets["Plain"], Is.EqualTo("\u00E4"));
+        }
     }
 }

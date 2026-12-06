@@ -10,7 +10,7 @@ namespace MLoc.Tests
     public class MyLocalizationLanguageTests
     {
         private const string DictionaryJson = @"{
-            'language.name': { 'en': 'English', 'es': 'Español' },
+            'language.name': { 'en': 'English', 'es': 'Espa\u00F1ol' },
             'greeting': { 'en': 'Hello', 'es': 'Hola' },
             'fallback': { 'en': 'English fallback' }
         }";
@@ -33,14 +33,14 @@ namespace MLoc.Tests
                 new[] { LanguageCode.en, LanguageCode.es },
                 _localization.DictionaryLangCodes.ToArray());
             CollectionAssert.AreEqual(
-                new[] { "English", "Español" },
+                new[] { "English", "Espa\u00F1ol" },
                 _localization.DictionaryNames.ToArray());
 
             Assert.That(_localization.SupportedLanguages, Has.Count.EqualTo(2));
             Assert.That(_localization.SupportedLanguages[0].Code, Is.EqualTo(LanguageCode.en));
             Assert.That(_localization.SupportedLanguages[0].NativeName, Is.EqualTo("English"));
             Assert.That(_localization.SupportedLanguages[1].Code, Is.EqualTo(LanguageCode.es));
-            Assert.That(_localization.SupportedLanguages[1].NativeName, Is.EqualTo("Español"));
+            Assert.That(_localization.SupportedLanguages[1].NativeName, Is.EqualTo("Espa\u00F1ol"));
         }
 
         [Test]
@@ -60,7 +60,7 @@ namespace MLoc.Tests
             Assert.That(fallback, Is.EqualTo("English fallback"));
             Assert.That(notificationCount, Is.EqualTo(1));
             CollectionAssert.AreEqual(
-                new[] { "English", "Español" },
+                new[] { "English", "Espa\u00F1ol" },
                 _localization.DictionaryNames.ToArray());
         }
 
@@ -87,7 +87,7 @@ namespace MLoc.Tests
         public void TryApplyDictionary_ReplacesRuntimeDictionaryAndRefreshesSubscribers()
         {
             const string updatedJson = @"{
-                'language.name': { 'en': 'English', 'es': 'Español' },
+                'language.name': { 'en': 'English', 'es': 'Espa\u00F1ol' },
                 'greeting': { 'en': 'Updated', 'es': 'Actualizado' }
             }";
             var notificationCount = 0;
@@ -134,7 +134,7 @@ namespace MLoc.Tests
             Assert.That(_localization.TryGet("greeting", out var greeting), Is.True);
             Assert.That(greeting, Is.EqualTo("Hello"));
             CollectionAssert.AreEqual(
-                new[] { "English", "Español" },
+                new[] { "English", "Espa\u00F1ol" },
                 _localization.DictionaryNames.ToArray());
         }
 
@@ -142,7 +142,7 @@ namespace MLoc.Tests
         public void TryApplyDictionary_UnsupportedRequestedLanguageKeepsCurrentDictionary()
         {
             const string downloadedJson = @"{
-                'language.name': { 'en': 'English', 'es': 'Español' },
+                'language.name': { 'en': 'English', 'es': 'Espa\u00F1ol' },
                 'greeting': { 'en': 'Updated', 'es': 'Actualizado' }
             }";
 

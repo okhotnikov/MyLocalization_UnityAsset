@@ -33,7 +33,17 @@ namespace MLoc.Editor
             }
 
             var assigned = string.Join(",", groups.Where(group => !group.includeUnassignedLanguages && LocalizationCharsetBuilder.ParseKeys(group.keys).Count == 0).Select(group => group.languageCodes));
-            var fullCharsets = groups.ToDictionary(group => group.name, group => LocalizationCharsetBuilder.Extract(dictionaryJson, group.languageCodes, group.requiredCharacters ?? LocalizationCharsetGroup.DefaultRequiredCharacters, group.includeUnassignedLanguages, assigned, group.keys));
+            var fullCharsets = groups.ToDictionary(group => group.name, group => WithCaseForms(group, LocalizationCharsetBuilder.Extract(dictionaryJson, group.languageCodes, group.requiredCharacters ?? LocalizationCharsetGroup.DefaultRequiredCharacters, group.includeUnassignedLanguages, assigned, group.keys)));
+            foreach (var group in groups)
+            {
+                foreach (var name in ParseIncludedGroups(group.includeGroups))
+                {
+                    var source = groups.FirstOrDefault(candidate => candidate.name == name);
+                    if (source == null || source == group || ParseIncludedGroups(source.includeGroups).Count > 0)
+                        throw new ArgumentException($"Group '{group.name}' must include an existing group without its own inclusions: '{name}'.");
+                    fullCharsets[group.name] = WithCaseForms(group, LocalizationCharsetBuilder.ToText(LocalizationCharsetBuilder.GetCodePoints(fullCharsets[group.name]).Concat(LocalizationCharsetBuilder.GetCodePoints(fullCharsets[source.name]))));
+                }
+            }
             var charsets = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var group in groups)
             {
@@ -66,7 +76,8 @@ namespace MLoc.Editor
                     throw new ArgumentException($"Group '{group.name}' contains an escape interpreted by TMP Characters from File.");
                 var oldText = File.Exists(path) ? File.ReadAllText(path) : "";
                 var difference = LocalizationCharsetBuilder.Compare(oldText, text);
-                report.AppendLine($"{group.name}: {difference.Count} characters; subtract group: {group.subtractGroup ?? "none"}; {group.outputPath}");
+                var included = ParseIncludedGroups(group.includeGroups);
+                report.AppendLine($"{group.name}: {difference.Count} characters; include groups: {(included.Count == 0 ? "none" : string.Join(", ", included))}; subtract group: {group.subtractGroup ?? "none"}; {group.outputPath}");
                 report.AppendLine($"Added ({difference.Added.Length}): {Describe(difference.Added)}");
                 report.AppendLine($"Removed ({difference.Removed.Length}): {Describe(difference.Removed)}");
                 if (!string.IsNullOrWhiteSpace(group.coverageFont))
@@ -161,5 +172,10 @@ namespace MLoc.Editor
         }
 
         internal static string Describe(IEnumerable<uint> characters) => string.Join(" ", characters.Select(codePoint => $"U+{codePoint:X4}"));
+
+        private static string WithCaseForms(LocalizationCharsetGroup group, string text) => group.addUpperCaseForms ? LocalizationCharsetBuilder.AddUpperCaseForms(text) : text;
+
+        private static HashSet<string> ParseIncludedGroups(string names) =>
+            new((names ?? "").Split(',').Select(name => name.Trim()).Where(name => name.Length > 0), StringComparer.Ordinal);
     }
 }

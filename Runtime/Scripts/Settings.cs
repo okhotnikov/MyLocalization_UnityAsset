@@ -86,7 +86,9 @@ namespace MLoc
             if (string.IsNullOrWhiteSpace(value))
                 return false;
 
-            switch (value.Trim().Replace('-', '_').ToLowerInvariant())
+            // Keep the removed Icelandic alias readable in existing language tags.
+            var normalizedValue = value.Trim().Replace('-', '_').Replace("i\u0441", "is", StringComparison.OrdinalIgnoreCase);
+            switch (normalizedValue.ToLowerInvariant())
             {
                 // Backward-compatible aliases used by older Google Sheets templates.
                 case "br":
@@ -105,7 +107,7 @@ namespace MLoc
                     return true;
             }
 
-            return Enum.TryParse(value.Trim().Replace('-', '_'), true, out code) && code != LanguageCode.xx;
+            return Enum.TryParse(normalizedValue, true, out code) && code != LanguageCode.xx;
         }
 
         public static IEnumerable<string> GetDictionaryLanguageKeys(LanguageCode code)

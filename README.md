@@ -61,7 +61,9 @@ The JSON root requires a non-empty `groups` array. For example:
       "outputPath": "Assets/LocalizationCharsets/Latin.txt",
       "includeUnassignedLanguages": true,
       "coverageFont": "Assets/Fonts/Main.ttf",
-      "subtractGroup": ""
+      "includeGroups": "",
+      "subtractGroup": "",
+      "addUpperCaseForms": true
     },
     {
       "name": "Japanese",
@@ -71,7 +73,9 @@ The JSON root requires a non-empty `groups` array. For example:
       "outputPath": "Assets/LocalizationCharsets/Japanese.txt",
       "includeUnassignedLanguages": false,
       "coverageFont": "Assets/Fonts/Japanese.ttf",
-      "subtractGroup": "Latin"
+      "includeGroups": "",
+      "subtractGroup": "Latin",
+      "addUpperCaseForms": false
     }
   ]
 }
@@ -95,6 +99,19 @@ skips metadata, key names, whole-value English references, markup, nested
 placeholders and control characters. Text inside `<noparse>` keeps literal tags.
 Space and required characters are included before optional subtraction; output
 is unique and sorted by Unicode code point.
+
+`includeGroups` optionally lists comma-separated group names to combine with the
+group's own extracted characters. Whitespace and duplicate names are ignored.
+Each source must exist, differ from the current group and have no inclusions of
+its own; chains and cycles are rejected. Inclusion uses the source's full charset
+before subtraction and does not claim its languages. A combined group can leave
+`languageCodes` empty and set `includeGroups` to `Latin, Cyrillic`, for example.
+
+`addUpperCaseForms` defaults to `false`. Enable it for groups used by TMP UpperCase
+or SmallCaps styles: it retains the original characters and adds invariant
+upper-case forms of lower-case BMP letters, plus `i -> I, U+0130` and
+`U+0131 -> I` for Turkish. It does not depend on the build machine's culture.
+Case forms are added to extracted and included characters before subtraction.
 
 `subtractGroup` optionally names another group whose complete charset is
 subtracted in memory. That group must exist, must differ from the current group
@@ -194,11 +211,49 @@ Fallback order is static fonts, active-language fonts, then previously loaded
 language fonts, without duplicates. Without the configuration asset, this runtime
 service does not initialize localization.
 
+### Language font and material replacement
+
+Use `config.RegisterReplacement(mainFont, language, resourcePath)` to render a
+language with a different primary font. Register material presets with
+`config.RegisterMaterialReplacement(mainFont, language, mainMaterial, resourcePath)`
+after registering the font replacement. Save the same configuration asset; paths
+are extensionless Resources paths. Registering the same pair is idempotent, and
+registering a new path updates that pair in place.
+
+During play, the font service replaces fonts and paired material presets when
+the language changes, scenes load or TMP text rebuilds. It includes inactive scene
+texts when switching languages, while automatic replacement skips preview scenes
+and Prefab Stage. Returning to a language without a replacement restores the main
+font and its paired preset. Unpaired presets use the destination font's default
+material with a warning once per material. Missing resources warn once per path;
+a missing font keeps the main font, and a missing paired preset keeps the main
+font and original preset.
+
+For native language names, use
+`config.RegisterTextLanguageFallback(mainFont, textLanguage, resourcePath)` and
+call `LanguageFontReplacement.ApplyTextLanguages(config, localization.SupportedLanguages, activeLanguage, texts)`
+after assigning the text. Only an exact whole native name of another supported
+language selects a text language; whitespace, markup and partial matches do not.
+The helper uses cached font copies with dedicated fallbacks while sharing the
+effective primary font's atlas and material. These fallbacks are separate from
+the global language fallback table. `LanguageFontReplacement.Apply` and
+`TryResolve` are also available for explicit font/material updates. Runtime
+shutdown restores source fonts before destroying temporary copies.
+
+### Subscriber errors
+
 `MyLocalization.InstanceCreated` notifies subscribers after publishing the
 singleton and before its first `Sync()`. Subscriber exceptions are logged without
 stopping other subscribers. `MyLocalization.TryGetInstance(out var localization)`
 checks for an existing instance without creating or synchronizing one. The font
 service uses these APIs to wait for localization instead of forcing its creation.
+
+`MyLocalization.SubscriberExceptionReporter` optionally receives exceptions from
+dictionary, language, preview-language and refresh subscribers. The host reporter
+must record a recoverable error. Without a reporter, the package uses
+`Debug.LogError`; if the reporter throws, both the original and reporting failures
+are logged as errors. Other subscribers still run. `InstanceCreated` failures
+continue to use warnings independently of this reporter.
 
 ### Unity version compatibility
 
@@ -251,6 +306,10 @@ public class Example : MonoBehaviour
 
 `SetLanguage` returns `false` if the requested language is absent from the dictionary and keeps the previous language active. The package accepts the legacy sheet codes `br`, `zhs`, and `zht` as aliases for `pt`, `zh_Hans`, and `zh_Hant`.
 
+Use `LanguageCode.@is` for Icelandic. The former identifier containing Cyrillic
+`U+0441` has been removed; serialized numeric values remain unchanged, and
+`Settings.TryParseLanguageCode` still normalizes legacy textual spellings.
+
 `SupportedLanguages` exposes the dictionary languages in stable code order. Each item contains a `Code` and the native `NativeName` read from `language.name`. The legacy `DictionaryLangCodes` and `DictionaryNames` sequences follow the same order. Dictionaries supplied through `ApplyDictionary` remain the source for subsequent `SetLanguage` calls.
 
 The Google service-account file defaults to `UserSettings/MyLocalization/credentials.json`. `UserSettings` is editor-only, ignored by the standard Unity `.gitignore`, and never included in a player build. Absolute paths and legacy paths relative to `Assets` (for example, `../Tools/download_config/credentials.json`) are also supported. MyLocalization rejects credentials under `Assets` or `Packages` and stops a build if a legacy credentials file is found under `Assets`. The full dictionary is loaded only during initial synchronization or a language switch; player lookups use the in-memory dictionary for the selected language.
@@ -283,6 +342,11 @@ public static class RuntimeLocalizationUpdater
 ```
 
 Application is atomic: invalid JSON, a missing `language.name`, an unsupported requested language, broken references and cyclic references leave the currently active dictionary unchanged. A successful application invokes `OnDictionaryChanged` once, so enabled localization targets refresh automatically. `RefreshLocalization()` can be used to notify subscribers again without replacing the dictionary.
+
+`LoadDictionaryJson()` returns `null` for corrupted JSON and logs one recoverable
+error containing the parse failure message. It does not emit an exception log;
+callers decide how to handle the missing dictionary. Missing files retain their
+existing warning behavior.
 
 The downloaded payload does not have to contain every product language. A server may return one lightweight payload for the selected language. Keep that language and `en` in `language.name`, and include `en` values for entries that need an English fallback:
 

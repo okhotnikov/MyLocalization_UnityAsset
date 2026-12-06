@@ -138,6 +138,10 @@ namespace MLoc.Editor
             defaultGroup.tooltip = "At most one default group. It also includes languages not assigned to any other group.";
             defaultGroup.RegisterValueChangedCallback(change => group.includeUnassignedLanguages = change.newValue);
             foldout.Add(defaultGroup);
+            var upperCase = new Toggle("Add upper-case forms") { value = group.addUpperCaseForms };
+            upperCase.tooltip = "Adds the upper-case form of each lower-case letter (invariant culture plus the Turkish dotted I) for TMP UpperCase and SmallCaps styles.";
+            upperCase.RegisterValueChangedCallback(change => group.addUpperCaseForms = change.newValue);
+            foldout.Add(upperCase);
             foldout.Add(TextInput("Required characters", group.requiredCharacters, value => group.requiredCharacters = value));
             foldout.Add(TextInput("Output .txt path", group.outputPath, value => group.outputPath = value));
             var coverage = ObjectInput("Check coverage in Font / TMP", typeof(UnityEngine.Object), AssetDatabase.LoadMainAssetAtPath(group.coverageFont ?? ""), value =>
@@ -147,6 +151,7 @@ namespace MLoc.Editor
                 group.coverageFont = AssetDatabase.GetAssetPath(value);
             });
             foldout.Add(coverage);
+            foldout.Add(TextInput("Include groups (comma-separated)", group.includeGroups, value => group.includeGroups = value));
             foldout.Add(TextInput("Subtract group (empty keeps all)", group.subtractGroup, value => group.subtractGroup = value));
             foldout.Add(Note("Coverage reads the selected font only, without fallbacks or dynamic glyph insertion. Group subtraction uses dictionary charsets, never font coverage."));
             foldout.Add(new Button(() => { _groups.Remove(group); CreateGUI(); }) { text = "Remove group" });

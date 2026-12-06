@@ -96,6 +96,24 @@ namespace MLoc.Editor
             return result;
         }
 
+        // TMP UpperCase and SmallCaps draw char.ToUpper of each lower-case letter in the device culture, so the set needs the invariant form plus the Turkish dotted I pair.
+        public static string AddUpperCaseForms(string text)
+        {
+            var characters = GetCodePoints(text);
+            var result = new HashSet<uint>(characters);
+            foreach (var codePoint in characters)
+            {
+                if (codePoint > 0xFFFF || !char.IsLower((char)codePoint))
+                    continue;
+                result.Add(char.ToUpperInvariant((char)codePoint));
+                if (codePoint == 'i')
+                    result.Add(0x130);
+                else if (codePoint == 0x131)
+                    result.Add('I');
+            }
+            return ToText(result);
+        }
+
         public static string ToText(IEnumerable<uint> codePoints)
         {
             var text = new StringBuilder();

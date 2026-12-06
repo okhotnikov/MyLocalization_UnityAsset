@@ -3,7 +3,8 @@
     "references": [
         "MyLocalization.Editor",
         "MyLocalization.Runtime",
-        "Unity.TextMeshPro"
+        "Unity.TextMeshPro",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [
         "Editor"

@@ -72,7 +72,7 @@ namespace MLoc.Editor
 
             _filterTextField = new ToolbarSearchField
             {
-                placeholderText = "Search key or translated text…"
+                placeholderText = "Search key or translated text\u2026"
             };
             _filterTextField.AddToClassList("dropdown-search-field");
 
