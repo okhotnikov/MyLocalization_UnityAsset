@@ -1,5 +1,6 @@
 # Changelog
 
+- fix(Runtime): Restore language font fallbacks after leaving Play Mode so the last Play Mode frame keeps its CJK glyphs
 - feat(Editor): Combine charset groups with includeGroups and optionally add culture-independent upper-case forms for TMP UpperCase and SmallCaps
 - feat(Runtime): Replace fonts and material presets per language and apply text-language fallbacks to native language names
 - fix(Runtime): Report subscriber failures as recoverable errors through SubscriberExceptionReporter without interrupting notifications

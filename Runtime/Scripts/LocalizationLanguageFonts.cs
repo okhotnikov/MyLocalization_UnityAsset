@@ -333,11 +333,15 @@ namespace MLoc
         {
             UnityEditor.EditorApplication.playModeStateChanged -= OnPlayModeChanged;
             UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeChanged;
+            // Restores the font assets if the Editor closes in Play Mode before EnteredEditMode arrives.
+            UnityEditor.EditorApplication.quitting -= Shutdown;
+            UnityEditor.EditorApplication.quitting += Shutdown;
         }
 
+        // ExitingPlayMode still renders one frame of the play mode scene, and restored fonts would draw its CJK text as missing glyphs.
         private static void OnPlayModeChanged(UnityEditor.PlayModeStateChange state)
         {
-            if (state == UnityEditor.PlayModeStateChange.ExitingPlayMode) Shutdown();
+            if (state == UnityEditor.PlayModeStateChange.EnteredEditMode) Shutdown();
         }
 #endif
     }
