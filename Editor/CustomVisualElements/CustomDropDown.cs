@@ -25,12 +25,12 @@ namespace MLoc.Editor
 
         public CustomDropDown()
         {
-            focusable = true;
+            focusable = false;
             AddToClassList("custom-dropdown");
 
             _headerContainer = new VisualElement();
             _headerContainer.AddToClassList("dropdown-header-container");
-            _headerContainer.RegisterCallback<ClickEvent>(_ => ToggleDropDown());
+
             Add(_headerContainer);
 
             var headerCopy = new VisualElement();
@@ -39,7 +39,7 @@ namespace MLoc.Editor
             _headerLabel = new Label("Selected key");
             _headerLabel.AddToClassList("dropdown-caption");
 
-            _selectedTagNameLabel = new Label("Choose a localization key");
+            _selectedTagNameLabel = new Label("Choose a localization key") { enableRichText = false };
             _selectedTagNameLabel.AddToClassList("dropdown-selected-key");
             _selectedTagNameLabel.pickingMode = PickingMode.Ignore;
 
@@ -51,13 +51,17 @@ namespace MLoc.Editor
             headerCopy.Add(_selectedTagNameLabel);
             headerCopy.Add(_selectedTagTextLabel);
 
-            _toggleButton = new Button
+            _toggleButton = new Button(ToggleDropDown)
             {
                 text = "Choose",
                 tooltip = "Open the localization key selector."
             };
             _toggleButton.AddToClassList("dropdown-toggle-button");
-            _toggleButton.pickingMode = PickingMode.Ignore;
+            _headerContainer.RegisterCallback<ClickEvent>(evt =>
+            {
+                if (evt.target != _toggleButton)
+                    ToggleDropDown();
+            });
 
             _headerContainer.Add(headerCopy);
             _headerContainer.Add(_toggleButton);
@@ -117,6 +121,10 @@ namespace MLoc.Editor
                 ? "Close the localization key selector."
                 : "Open the localization key selector.";
             EnableInClassList("custom-dropdown--expanded", expanded);
+            if (expanded)
+                _filterTextField.Focus();
+            else
+                _toggleButton.Focus();
         }
 
         public bool SetValue(string locTag)
@@ -154,11 +162,12 @@ namespace MLoc.Editor
                 return;
 
             var safeText = locText ?? string.Empty;
-            var itemContainer = new VisualElement();
+            var itemContainer = new VisualElement { focusable = true };
             itemContainer.AddToClassList("dropdown-item");
 
             var locTagLabel = new Label(locTag)
             {
+                enableRichText = false,
                 tooltip = locTag
             };
             locTagLabel.AddToClassList("dropdown-tag");
@@ -174,15 +183,26 @@ namespace MLoc.Editor
             itemContainer.Add(locTagLabel);
             itemContainer.Add(locTextLabel);
 
-            itemContainer.RegisterCallback<ClickEvent>(clickEvent =>
+            void Select()
             {
                 var previousValue = _selectedLocalizationTag;
                 SetSelectedTag(locTag, safeText);
                 NotifyValueChanged(previousValue, locTag);
                 SetExpanded(false);
-                clickEvent.StopPropagation();
+            }
+
+            itemContainer.RegisterCallback<ClickEvent>(evt =>
+            {
+                Select();
+                evt.StopPropagation();
+            });
+            itemContainer.RegisterCallback<NavigationSubmitEvent>(evt =>
+            {
+                Select();
+                evt.StopPropagation();
             });
 
+            itemContainer.RegisterCallback<FocusEvent>(_ => _itemsContainer.ScrollTo(itemContainer));
             _itemsContainer.Add(itemContainer);
             _items.Add(locTag, (safeText, itemContainer));
             UpdateFilterResult(_items.Count);

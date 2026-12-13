@@ -12,12 +12,8 @@
     border-radius: 5px;
 }
 
-#fontToolsEyebrow {
-    font-size: 10px;
-}
-
 #fontToolsTitle {
-    font-size: 18px;
+    font-size: 17px;
     -unity-font-style: bold;
 }
 
@@ -37,7 +33,7 @@
 
 .ml-font-group {
     margin-bottom: 6px;
-    padding: 5px;
+    padding: 8px;
     border-width: 1px;
     border-color: #454C54;
     border-radius: 4px;
@@ -66,7 +62,7 @@
 
 .ml-font-row Button {
     min-height: 24px;
-    margin-right: 5px;
+    margin-right: 6px;
 }
 
 .ml-font-report {

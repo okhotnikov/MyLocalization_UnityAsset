@@ -6,15 +6,13 @@
         <engine:VisualElement class="ml-selector-heading">
             <engine:VisualElement class="ml-selector-heading__copy">
                 <engine:Label text="Localization key" class="ml-selector-title" />
-                <engine:Label text="Search by key or by its value in the active dictionary." class="ml-selector-subtitle" />
             </engine:VisualElement>
             <engine:Label text="NOT SELECTED" name="selectionStateLabel" class="ml-selection-state" />
         </engine:VisualElement>
 
-        <MLoc.Editor.CustomDropDown header-text="Selected key" name="selectTagCustomDropdown" focusable="true" />
+        <MLoc.Editor.CustomDropDown header-text="Preview" name="selectTagCustomDropdown" focusable="false" />
 
         <engine:VisualElement class="ml-selector-footer">
-            <engine:Label text="Changing the key immediately refreshes the TextMeshPro preview." class="ml-selector-help" />
             <engine:Button text="Clear selection" name="resetTagButton" tooltip="Remove the localization key from this component." class="ml-selector-clear-button" />
         </engine:VisualElement>
     </engine:VisualElement>

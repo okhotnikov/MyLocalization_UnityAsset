@@ -15,7 +15,7 @@
 
         <engine:VisualElement class="ml-report-section-heading">
             <engine:Label text="Import snapshot" class="ml-report-section-title" />
-            <engine:Label text="The same metrics stay in the same positions for every import." class="ml-report-section-caption" />
+            <engine:Label text="Select a change to see the affected keys." class="ml-report-section-caption" />
         </engine:VisualElement>
         <engine:VisualElement class="ml-report-snapshot-row">
             <engine:VisualElement class="ml-report-stat-card">

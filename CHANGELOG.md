@@ -1,5 +1,9 @@
 # Changelog
 
+- fix(Runtime): Resolve normalized headers and legacy aliases consistently and preserve ISO date strings as literal text
+- fix(Editor): Detect cyclic references, review format upgrades and prevent saving dictionaries without a usable language.name
+- fix(Editor): Match the key selector to the preview language, follow property changes and keep the previous config path when browsing fails
+- feat(Editor): Streamline the workspace and Inspector, virtualize translation rows and show per-tab counts, empty results and keys without values
 - fix(Runtime): Restore language font fallbacks after leaving Play Mode so the last Play Mode frame keeps its CJK glyphs
 - feat(Editor): Combine charset groups with includeGroups and optionally add culture-independent upper-case forms for TMP UpperCase and SmallCaps
 - feat(Runtime): Replace fonts and material presets per language and apply text-language fallbacks to native language names

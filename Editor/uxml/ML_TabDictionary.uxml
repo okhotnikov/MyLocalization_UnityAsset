@@ -1,13 +1,11 @@
 <engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
     <engine:VisualElement class="ml-dictionary-panel">
-        <engine:VisualElement name="buttonsViewContainer" class="ml-table-actions">
-            <engine:Label text="DICTIONARY ENTRIES" class="ml-table-eyebrow" />
-            <engine:Button text="Sort keys A–Z" name="sortButton" tooltip="Sort localization keys alphabetically." class="ml-button ml-button--secondary ml-sort-button" />
+        <engine:VisualElement name="buttonsViewContainer" class="ml-column-header">
+            <engine:Label text="Key" class="ml-column-header__key" />
+            <engine:Label text="Translation" class="ml-column-header__translation" />
+            <engine:Button text="Sort A–Z" name="sortButton" tooltip="Sort keys in this tab without changing the file." class="ml-button ml-button--secondary ml-sort-button" />
         </engine:VisualElement>
-        <engine:VisualElement class="ml-column-header">
-            <engine:Label text="LOCALIZATION KEY" class="ml-column-header__key" />
-            <engine:Label text="TRANSLATION" class="ml-column-header__translation" />
-        </engine:VisualElement>
-        <engine:VisualElement name="translatePairsViewContainer" class="ml-translation-list" />
+        <engine:Label name="emptyResultsLabel" class="ml-empty-results" />
+        <engine:ListView name="translatePairsViewContainer" class="ml-translation-list" />
     </engine:VisualElement>
 </engine:UXML>

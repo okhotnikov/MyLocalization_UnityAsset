@@ -28,14 +28,10 @@
     background-color: #EFF6F4;
 }
 
-.ml-theme--dark .ml-eyebrow,
-.ml-theme--dark .ml-table-eyebrow,
 .ml-theme--dark .dropdown-caption {
     color: #8FBFB7;
 }
 
-.ml-theme--light .ml-eyebrow,
-.ml-theme--light .ml-table-eyebrow,
 .ml-theme--light .dropdown-caption {
     color: #2F6F67;
 }
@@ -52,14 +48,6 @@
     color: #2F6F67;
     border-color: #A4C9C2;
     background-color: #E4F0ED;
-}
-
-.ml-theme--dark .ml-inspector-note {
-    border-left-color: #557F77;
-}
-
-.ml-theme--light .ml-inspector-note {
-    border-left-color: #78A79E;
 }
 
 /* Primary actions */
@@ -85,7 +73,7 @@
 }
 
 .ml-theme--light .ml-button--primary:hover {
-    background-color: #4B8B81;
+    background-color: #386F67;
 }
 
 .ml-theme--light .ml-button--primary:active {
@@ -158,10 +146,12 @@
     background-color: #E1EFEC;
 }
 
+.ml-theme--dark .dropdown-item:focus,
 .ml-theme--dark .dropdown-item:hover {
     background-color: #2E3C39;
 }
 
+.ml-theme--light .dropdown-item:focus,
 .ml-theme--light .dropdown-item:hover {
     background-color: #E8F3F0;
 }
@@ -190,22 +180,6 @@
 
 .ml-theme--light .ml-progress--complete .unity-progress-bar__progress {
     background-color: #4C8A61;
-}
-
-.ml-theme--dark .ml-validation--success {
-    border-left-color: #5B9870;
-    border-top-color: #3A5142;
-    border-right-color: #3A5142;
-    border-bottom-color: #3A5142;
-    background-color: #29382F;
-}
-
-.ml-theme--light .ml-validation--success {
-    border-left-color: #4C8A61;
-    border-top-color: #C4D9CA;
-    border-right-color: #C4D9CA;
-    border-bottom-color: #C4D9CA;
-    background-color: #EAF3EC;
 }
 
 /* Warning is reserved for missing/invalid content */

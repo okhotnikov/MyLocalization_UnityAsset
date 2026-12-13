@@ -1,5 +1,6 @@
 namespace MLoc.Editor
 {
+    using System.Linq;
     using UnityEditor;
     using UnityEngine;
 
@@ -14,8 +15,19 @@ namespace MLoc.Editor
         private static void InitializeLocalization()
         {
             var localization = MyLocalization.Instance;
-            if (localization.IsSynced)
-                localization.SetPreviewLanguage(MyLocalizationEditorSettings.instance.PreviewLanguageCode);
+            RestorePreviewLanguage(localization, MyLocalizationEditorSettings.instance.PreviewLanguageCode);
+        }
+
+        internal static void RestorePreviewLanguage(MyLocalization localization, LanguageCode preferred)
+        {
+            if (!localization.IsSynced)
+                return;
+
+            var available = localization.DictionaryLangCodes;
+            if (available.Contains(preferred))
+                localization.SetPreviewLanguage(preferred);
+            else if (!available.Contains(localization.PreviewLanguageCode))
+                localization.SetPreviewLanguage(localization.ActiveDictionaryLangCode);
         }
 
         [MenuItem("Assets/MyLocalization/Reset localization")]

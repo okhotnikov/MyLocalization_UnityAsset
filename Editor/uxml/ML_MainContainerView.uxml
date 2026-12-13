@@ -3,28 +3,17 @@
     <Style src="project://database/Packages/com.eokhotnikov.mylocalization/Editor/uss/mylocalization-theme.uss?fileID=7433441132597879392&amp;guid=6c84e12f9a3047f89c0b3d5e7a2f641b&amp;type=3#mylocalization-theme" />
     <engine:VisualElement name="mainContainer" class="ml-root">
         <engine:VisualElement name="headerView" class="ml-hero">
-            <engine:VisualElement class="ml-hero__copy">
-                <engine:Label text="LOCALIZATION WORKSPACE" class="ml-eyebrow" />
-                <engine:Label text="MyLocalization" name="header" class="ml-hero__title" />
-                <engine:Label text="Sync, validate and review every translation from one place." class="ml-hero__subtitle" />
-            </engine:VisualElement>
-            <engine:Label text="EDITOR TOOL" name="workspaceStatusLabel" class="ml-status-chip" />
+            <engine:Label text="MyLocalization" name="header" class="ml-hero__title" />
+            <engine:Label text="Dictionary" name="workspaceStatusLabel" class="ml-status-chip" />
         </engine:VisualElement>
 
         <engine:VisualElement name="settingsViewContainer" class="ml-card ml-settings-card" />
         <engine:VisualElement name="localizationOverviewContainer" class="ml-card ml-overview-card" />
 
         <engine:VisualElement name="dictionariesViewContainer" class="ml-dictionaries-section">
-            <engine:VisualElement class="ml-section-heading">
-                <engine:VisualElement class="ml-section-heading__copy">
-                    <engine:Label text="Translations" class="ml-section-title" />
-                    <engine:Label text="Browse localization keys, inspect copy and focus on incomplete entries." class="ml-section-subtitle" />
-                </engine:VisualElement>
-            </engine:VisualElement>
-
-            <engine:VisualElement name="dictionaryToolbarContainer" class="ml-card ml-toolbar">
-                <engine:TextField name="dictionarySearchField" label="Search" placeholder-text="Key or translation text…" class="ml-search-field" />
-                <engine:Toggle label="Only missing" name="missingTranslationsOnlyToggle" class="ml-missing-toggle" />
+            <engine:VisualElement name="dictionaryToolbarContainer" class="ml-toolbar">
+                <engine:TextField name="dictionarySearchField" label="Search" placeholder-text="Key or translation…" class="ml-search-field" />
+                <engine:Toggle text="Missing only" name="missingTranslationsOnlyToggle" class="ml-missing-toggle" />
                 <engine:Button text="Reset" name="clearFiltersButton" tooltip="Clear search and filters." class="ml-button ml-button--ghost" />
                 <engine:Label name="filterResultsLabel" class="ml-results-chip" />
             </engine:VisualElement>

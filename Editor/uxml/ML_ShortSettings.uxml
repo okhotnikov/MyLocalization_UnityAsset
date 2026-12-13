@@ -1,13 +1,12 @@
 <engine:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:engine="UnityEngine.UIElements" xmlns:editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
     <engine:VisualElement name="settingsView" class="ml-setup-panel">
-        <engine:Label text="FIRST-TIME SETUP" class="ml-eyebrow" />
-        <engine:Label text="Connect your localization source" class="ml-setup-title" />
-        <engine:Label text="Add a Google service-account credentials file, then import the Localization worksheet to create the local dictionary." class="ml-setup-description" />
+        <engine:Label text="Import a dictionary" class="ml-setup-title" />
+        <engine:Label text="Use a Google service account JSON file with document_id. Keep it outside Assets and Packages." class="ml-setup-description" />
         <engine:TextField label="Credentials JSON" placeholder-text="Path to service account credentials (*.json)" name="credentialFilePath" class="ml-credential-field ml-setup-field" />
         <engine:VisualElement name="externalSettingsFoldout" class="ml-setup-actions">
             <engine:Toggle label="Verbose Unity logs" name="logsEnableToggle" class="ml-logs-toggle" />
             <engine:Button text="Import from Google Sheets" name="refreshButton" tooltip="Download the Localization worksheet and create the local dictionary." class="ml-button ml-button--primary ml-sync-button" />
         </engine:VisualElement>
-        <engine:Label text="The existing local dictionary is only replaced after you approve the import preview." class="ml-help-text ml-setup-note" />
+        <engine:Label text="Review changes from the Localization worksheet before replacing the local dictionary." class="ml-help-text ml-setup-note" />
     </engine:VisualElement>
 </engine:UXML>

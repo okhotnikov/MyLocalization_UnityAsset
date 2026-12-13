@@ -1,3 +1,5 @@
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("MyLocalization.Editor.Tests")]
+
 namespace MLoc.Editor
 {
     using System;
@@ -20,7 +22,6 @@ namespace MLoc.Editor
         private readonly string _uiName_dictionaryTabsContainer = "dictionaryTabsContainer";
         private readonly string _uiName_dropdownDictionarySelector = "dropdownActiveDictionary";
         private readonly string _uiName_externalSettingsFoldout = "externalSettingsFoldout";
-        private readonly string _uiName_externalSettingsFoldoutView = "externalSettingsFoldoutView";
         private readonly string _uiName_localizationOverviewContainer = "localizationOverviewContainer";
 
         [SerializeField] VisualTreeAsset _mainViewContainerAsset;
@@ -33,11 +34,9 @@ namespace MLoc.Editor
 
         private DropdownField _ddPreviewLanguageSelector;
         private Foldout _externalSettingsFoldout;
-        private VisualElement _externalSettingsFoldoutView;
-
-        private Dictionary<string, MyLocalizationDictionaryEditorData> _editorDictionariesData = new ();
-        private Dictionary<LanguageCode, Dictionary<string, string>> _editorDictionariesDataCache = new ();
-        private List<string> _allLocalizationKeys = new ();
+        private TabView _tabs;
+        private readonly Dictionary<LanguageCode, Dictionary<string, string>> _editorDictionariesDataCache = new();
+        private readonly List<string> _allLocalizationKeys = new();
 
         private TextField _dictionarySearchField;
         private Toggle _missingTranslationsOnlyToggle;
@@ -45,7 +44,6 @@ namespace MLoc.Editor
         private Button _clearFiltersButton;
 
         private bool _logsEnabled;
-        private Vector2 _previousSize;
 
         public void Init() => CreateGUI();
 
@@ -62,17 +60,22 @@ namespace MLoc.Editor
         private void CreateGUI()
         {
             rootVisualElement.Clear();
+            _tabs = null;
+            _editorDictionariesDataCache.Clear();
+            _allLocalizationKeys.Clear();
 
             var localization = MyLocalization.Instance;
             var editorSettings = MyLocalizationEditorSettings.instance;
-            if (localization.IsSynced)
-                localization.SetPreviewLanguage(editorSettings.PreviewLanguageCode);
+            MyLocalizationEditorInspector.RestorePreviewLanguage(localization, editorSettings.PreviewLanguageCode);
 
             var mainContainer = _mainViewContainerAsset.Instantiate();
             var mainRoot = mainContainer.Query<VisualElement>("mainContainer").First();
             mainRoot?.AddToClassList(EditorGUIUtility.isProSkin ? "ml-theme--dark" : "ml-theme--light");
 
             var baseScroll = new ScrollView();
+            baseScroll.contentContainer.style.flexGrow = 1;
+            mainContainer.style.flexGrow = 1;
+            mainContainer.style.flexShrink = 0;
             baseScroll.style.flexGrow = 1;
             baseScroll.Add(mainContainer);
 
@@ -81,52 +84,39 @@ namespace MLoc.Editor
             if (localization is not { IsSynced: true })
             {
                 UpdateWorkspaceStatus(mainContainer, "SETUP REQUIRED", true);
-                CreateShortSettingsGUI(localization, mainContainer);
+                CreateShortSettingsGUI(mainContainer);
                 Debug.LogWarning("Localization is not loaded");
                 return;
             }
 
             var dictionaryJObject = MyLocalization.LoadDictionaryJson();
-            if (dictionaryJObject == null)
+            if (dictionaryJObject?[Settings.LocalizationKey] is not JObject rows ||
+                dictionaryJObject[Settings.MetadataKey] is not JObject)
             {
                 UpdateWorkspaceStatus(mainContainer, "SETUP REQUIRED", true);
-                CreateShortSettingsGUI(localization, mainContainer);
+                CreateShortSettingsGUI(mainContainer);
                 Debug.LogWarning("Dictionary is not loaded");
                 return;
             }
 
-            var rawDicts = MyLocalization.ParseJObject(dictionaryJObject);
-            _editorDictionariesData.Clear();
-            _editorDictionariesDataCache = new Dictionary<LanguageCode, Dictionary<string, string>>();
-            foreach (var (langCodeStr, dictionary) in rawDicts)
+            var data = ConvertToLocalizationData(dictionaryJObject);
+            _allLocalizationKeys.AddRange(data.Keys);
+            foreach (var language in localization.DictionaryLangCodes)
             {
-                if (!Settings.TryParseLanguageCode(langCodeStr, out var langCode))
-                    continue;
-
-                if (!_editorDictionariesDataCache.TryGetValue(langCode, out var cachedDictionary))
-                {
-                    cachedDictionary = new Dictionary<string, string>();
-                    _editorDictionariesDataCache[langCode] = cachedDictionary;
-                }
-
-                foreach (var pair in dictionary)
-                    cachedDictionary[pair.Key] = pair.Value;
+                var column = new Dictionary<string, string>();
+                foreach (var key in _allLocalizationKeys)
+                    column[key] = MyLocalization.ReadTranslation((JObject)rows[key], language) ?? string.Empty;
+                _editorDictionariesDataCache[language] = column;
             }
 
-            _allLocalizationKeys = _editorDictionariesDataCache.Values
-                .SelectMany(dictionary => dictionary.Keys)
-                .Distinct()
-                .ToList();
-
-            var languageCount = localization.DictionaryLangCodes.Distinct().Count();
-            UpdateWorkspaceStatus(
-                mainContainer,
-                $"{languageCount} {(languageCount == 1 ? "LANGUAGE" : "LANGUAGES")} \u00B7 READY",
-                false);
+            var languageCount = _editorDictionariesDataCache.Count;
+            var keyCount = _allLocalizationKeys.Count;
+            UpdateWorkspaceStatus(mainContainer,
+                $"{keyCount:N0} {(keyCount == 1 ? "key" : "keys")} \u00B7 {languageCount} {(languageCount == 1 ? "language" : "languages")}", false);
 
             CreateSettingsGUI(localization, mainContainer);
             UpdateDictionarySelector(localization);
-            CreateLocalizationOverviewGUI(localization, dictionaryJObject, mainContainer);
+            CreateLocalizationOverviewGUI(localization, data, mainContainer);
             CreateDictionaryToolbarGUI(mainContainer);
             CreateDictionaryTabsGUI(localization, mainContainer);
             ApplyDictionaryFilters();
@@ -142,7 +132,7 @@ namespace MLoc.Editor
             status.EnableInClassList("ml-status-chip--warning", requiresSetup);
         }
 
-        private void CreateShortSettingsGUI(MyLocalization localization, TemplateContainer panel)
+        private void CreateShortSettingsGUI(TemplateContainer panel)
         {
             panel.Query<VisualElement>(_uiName_localizationOverviewContainer).First().style.display = DisplayStyle.None;
             panel.Query<VisualElement>(_uiName_dictionariesViewContainer).First().style.display = DisplayStyle.None;
@@ -151,7 +141,7 @@ namespace MLoc.Editor
             var settingsContainer = panel.Query<VisualElement>(_uiName_settingsViewContainer).First();
             settingsContainer.Add(_settingsPanel);
 
-            CreateCommonSettingsGUI(localization, panel);
+            CreateCommonSettingsGUI();
         }
 
         private void CreateSettingsGUI(MyLocalization localization, TemplateContainer panel)
@@ -178,10 +168,12 @@ namespace MLoc.Editor
 
             var editorSettings = MyLocalizationEditorSettings.instance;
             _externalSettingsFoldout = _settingsPanel.Query<Foldout>(_uiName_externalSettingsFoldout).First();
-            _externalSettingsFoldoutView = _settingsPanel.Query<VisualElement>(_uiName_externalSettingsFoldoutView).First();
             _externalSettingsFoldout.value = editorSettings.ExpandExternalSettings;
             _externalSettingsFoldout.RegisterValueChangedCallback(chEvent =>
             {
+                if (chEvent.target != _externalSettingsFoldout)
+                    return;
+
                 var newValue = chEvent.newValue;
                 if (editorSettings.ExpandExternalSettings == newValue)
                     return;
@@ -192,10 +184,10 @@ namespace MLoc.Editor
                 SaveChanges(msg);
             });
 
-            CreateCommonSettingsGUI(localization, panel);
+            CreateCommonSettingsGUI();
         }
 
-        private void CreateCommonSettingsGUI(MyLocalization localization, TemplateContainer panel)
+        private void CreateCommonSettingsGUI()
         {
             var credentialTextFields = _settingsPanel.Query<TextField>("credentialFilePath").First();
             var editorSettings = MyLocalizationEditorSettings.instance;
@@ -206,12 +198,11 @@ namespace MLoc.Editor
             {
                 editorSettings.CredentialFilePath = chEvent.newValue;
 
-                var msg = $"Credentials path changed: {editorSettings.CredentialFilePath}";
-                SaveChanges(msg);
+                SaveChanges("Credentials path changed");
             });
 
             var refreshBtn = _settingsPanel.Query<Button>("refreshButton").First();
-            refreshBtn.RegisterCallback<ClickEvent>(_ => ImportFromGoogleSheets());
+            refreshBtn.clicked += ImportFromGoogleSheets;
 
             var logsEnableToggle = _settingsPanel.Query<Toggle>("logsEnableToggle").First();
             logsEnableToggle.value = _logsEnabled = editorSettings.LogsEnabled;
@@ -242,20 +233,21 @@ namespace MLoc.Editor
                     throw new InvalidOperationException("The worksheet contains no valid localization rows. The existing dictionary was not changed.");
 
                 ReportImportProgress(0.8f, "Building import preview...");
-                var currentJson = MyLocalization.LoadDictionaryJson();
-                var currentData = ConvertToLocalizationData(currentJson);
-                var requiresFormatUpdate = currentJson?[Settings.MetadataKey] is not JObject ||
-                    currentJson[Settings.LocalizationKey] is not JObject;
-                var report = BuildImportReport(currentData, importedData, parser);
+                GoogleSheetParser.ValidateLanguages(importedData);
+                var report = BuildImportReport(MyLocalization.LoadDictionaryJson(), importedData, parser);
                 EditorUtility.ClearProgressBar();
 
-                if (!report.HasChanges && !requiresFormatUpdate)
+                if (!report.HasChanges && report.Severity == LocalizationImportSeverity.Ready)
                 {
                     ShowNotification(new GUIContent("No localization changes found."));
                     return;
                 }
 
-                if (report.HasChanges && MyLocalizationImportReportWindow.ShowReport(report) != LocalizationImportDecision.Import)
+                var decision = MyLocalizationImportReportWindow.ShowReport(report);
+                if (!report.HasChanges)
+                    return;
+
+                if (decision != LocalizationImportDecision.Import)
                 {
                     ShowNotification(new GUIContent("Localization import canceled."));
                     return;
@@ -323,11 +315,12 @@ namespace MLoc.Editor
             return result;
         }
 
-        private static LocalizationImportReport BuildImportReport(
-            Dictionary<string, Dictionary<string, string>> currentData,
+        internal static LocalizationImportReport BuildImportReport(
+            JObject currentJson,
             Dictionary<string, Dictionary<string, string>> importedData,
             GoogleSheetParser parser)
         {
+            var currentData = ConvertToLocalizationData(currentJson);
             var addedKeys = importedData.Keys.Except(currentData.Keys).OrderBy(key => key).ToList();
             var removedKeys = currentData.Keys.Except(importedData.Keys).OrderBy(key => key).ToList();
             var changedKeys = importedData.Keys
@@ -360,6 +353,8 @@ namespace MLoc.Editor
 
             return new LocalizationImportReport
             {
+                RequiresFormatUpdate = currentJson?[Settings.MetadataKey] is not JObject ||
+                                       currentJson[Settings.LocalizationKey] is not JObject,
                 CurrentKeyCount = currentData.Count,
                 CurrentLanguageCount = currentLanguages.Count,
                 IncomingKeyCount = importedData.Count,
@@ -399,35 +394,55 @@ namespace MLoc.Editor
 
         private static List<string> FindBrokenReferences(Dictionary<string, Dictionary<string, string>> data)
         {
-            var keys = new HashSet<string>(data.Keys);
-            var brokenReferences = new List<string>();
-            var englishKeys = Settings.GetDictionaryLanguageKeys(LanguageCode.en).ToList();
-
+            var links = new Dictionary<string, string>();
             foreach (var entry in data)
             {
-                var referenceValue = englishKeys
-                    .Select(language => entry.Value.TryGetValue(language, out var value) ? value : null)
-                    .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
-                if (string.IsNullOrWhiteSpace(referenceValue) ||
-                    !referenceValue.StartsWith("$", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                var target = referenceValue.Substring(1);
-                if (!keys.Contains(target))
-                    brokenReferences.Add($"{entry.Key} -> {target}");
+                var english = entry.Value.TryGetValue(Settings.EnglishCodeString, out var exact) && !string.IsNullOrEmpty(exact)
+                    ? exact
+                    : entry.Value.FirstOrDefault(pair => !string.IsNullOrEmpty(pair.Value) &&
+                        Settings.TryParseLanguageCode(pair.Key, out var code) && code == LanguageCode.en).Value;
+                if (english != null && english.StartsWith("$", StringComparison.Ordinal))
+                    links[entry.Key] = english.Substring(1);
             }
 
-            return brokenReferences
-                .Distinct()
-                .OrderBy(reference => reference, StringComparer.Ordinal)
-                .ToList();
+            var broken = new List<string>();
+            var checkedKeys = new HashSet<string>();
+            foreach (var start in links.Keys)
+            {
+                if (checkedKeys.Contains(start))
+                    continue;
+
+                var path = new HashSet<string>();
+                var key = start;
+                while (!checkedKeys.Contains(key) && links.TryGetValue(key, out var target))
+                {
+                    if (!path.Add(key))
+                    {
+                        var member = key;
+                        do
+                        {
+                            broken.Add($"{member} -> {links[member]} (cycle)");
+                            member = links[member];
+                        } while (member != key);
+                        break;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(target) || !data.ContainsKey(target))
+                    {
+                        broken.Add($"{key} -> {target}");
+                        break;
+                    }
+                    key = target;
+                }
+                checkedKeys.UnionWith(path);
+            }
+            broken.Sort(StringComparer.Ordinal);
+            return broken;
         }
 
         private void CreateLocalizationOverviewGUI(
             MyLocalization localization,
-            JObject dictionaryJObject,
+            Dictionary<string, Dictionary<string, string>> normalizedData,
             TemplateContainer container)
         {
             var overview = container.Query<VisualElement>(_uiName_localizationOverviewContainer).First();
@@ -441,11 +456,7 @@ namespace MLoc.Editor
             var languageStats = new List<(LanguageCode Language, int Filled, int Missing, float Completeness)>();
             foreach (var language in languages)
             {
-                _editorDictionariesDataCache.TryGetValue(language, out var dictionary);
-                dictionary ??= new Dictionary<string, string>();
-
-                var filledCount = _allLocalizationKeys.Count(key =>
-                    dictionary.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value));
+                var filledCount = _editorDictionariesDataCache[language].Values.Count(value => !string.IsNullOrWhiteSpace(value));
                 var missingCount = _allLocalizationKeys.Count - filledCount;
                 var completeness = _allLocalizationKeys.Count == 0
                     ? 100f
@@ -454,7 +465,6 @@ namespace MLoc.Editor
                 languageStats.Add((language, filledCount, missingCount, completeness));
             }
 
-            var normalizedData = ConvertToLocalizationData(dictionaryJObject);
             var brokenReferences = FindBrokenReferences(normalizedData);
             var unsupportedLanguages = GetLanguageColumns(normalizedData)
                 .Where(language => !Settings.TryParseLanguageCode(language, out _))
@@ -463,15 +473,12 @@ namespace MLoc.Editor
 
             var heading = new VisualElement();
             heading.AddToClassList("ml-overview-heading");
-            var headingCopy = new VisualElement();
-            headingCopy.AddToClassList("ml-card-heading__copy");
-            var title = new Label("Dictionary health");
-            title.AddToClassList("ml-overview-title");
-            var summary = new Label($"{_allLocalizationKeys.Count:N0} keys \u00B7 {languages.Count} languages \u00B7 Updated {updatedAt}");
+            var coverage = new Foldout { text = "Coverage by language", value = false };
+            coverage.AddToClassList("ml-coverage");
+            var summary = new Label($"Updated {updatedAt}");
             summary.AddToClassList("ml-overview-summary");
-            headingCopy.Add(title);
-            headingCopy.Add(summary);
-            heading.Add(headingCopy);
+            heading.Add(coverage);
+            heading.Add(summary);
 
             var health = new Label(issueCount == 0
                 ? "HEALTHY"
@@ -490,42 +497,53 @@ namespace MLoc.Editor
                     : Mathf.Min(stat.Completeness, 99.99f);
                 var languageName = Settings.GetSystemLanguage(stat.Language).ToString();
                 var languageCode = Settings.GetLanguageCodeString(stat.Language);
+                var meter = new VisualElement();
+                meter.AddToClassList("ml-meter");
+                var caption = new Label($"{languageName} ({languageCode}) \u00B7 {displayedCompleteness:0.##}% \u00B7 {stat.Missing:N0} missing");
+                caption.AddToClassList("ml-meter-caption");
+                meter.Add(caption);
                 var progressBar = new ProgressBar
                 {
                     lowValue = 0,
                     highValue = 100,
-                    value = stat.Completeness,
-                    title = $"{languageName} ({languageCode}) \u00B7 {displayedCompleteness:0.##}% \u00B7 {stat.Missing:N0} missing"
+                    value = stat.Completeness
                 };
                 progressBar.tooltip = $"{stat.Filled:N0} of {_allLocalizationKeys.Count:N0} localization keys contain a value.";
                 progressBar.AddToClassList("ml-progress");
                 progressBar.AddToClassList(stat.Missing == 0 ? "ml-progress--complete" : "ml-progress--warning");
-                completenessGrid.Add(progressBar);
+                meter.Add(progressBar);
+                completenessGrid.Add(meter);
             }
             overview.Add(completenessGrid);
+            completenessGrid.style.display = DisplayStyle.None;
+            coverage.RegisterValueChangedCallback(evt =>
+                completenessGrid.style.display = evt.newValue ? DisplayStyle.Flex : DisplayStyle.None);
+
+            if (issueCount == 0)
+                return;
 
             var validationPanel = new VisualElement();
             validationPanel.AddToClassList("ml-validation-panel");
-            validationPanel.AddToClassList(issueCount == 0 ? "ml-validation--success" : "ml-validation--warning");
+            validationPanel.AddToClassList("ml-validation--warning");
             validationPanel.tooltip = BuildValidationTooltip(brokenReferences, unsupportedLanguages);
 
-            var validationCopy = new VisualElement();
-            validationCopy.AddToClassList("ml-validation-copy");
-            var validationTitle = new Label(issueCount == 0 ? "Dictionary is ready" : "Dictionary needs attention");
-            validationTitle.AddToClassList("ml-validation-title");
-            var validationDetails = new Label(issueCount == 0
-                ? "No missing translations, broken references or unsupported language columns were found."
-                : $"{totalMissingTranslations:N0} missing translations \u00B7 {brokenReferences.Count:N0} broken references \u00B7 {unsupportedLanguages.Count:N0} unsupported language columns");
+            var issues = new List<string>();
+            if (totalMissingTranslations > 0)
+                issues.Add($"{totalMissingTranslations:N0} missing translations");
+            if (brokenReferences.Count > 0)
+                issues.Add($"Broken references ({brokenReferences.Count:N0}) \u00B7 {brokenReferences[0]}");
+            if (unsupportedLanguages.Count > 0)
+                issues.Add($"Unsupported columns ({unsupportedLanguages.Count:N0}) \u00B7 {unsupportedLanguages[0]}");
+
+            var validationDetails = new Label(string.Join("\n", issues)) { enableRichText = false };
             validationDetails.AddToClassList("ml-validation-details");
-            validationCopy.Add(validationTitle);
-            validationCopy.Add(validationDetails);
-            validationPanel.Add(validationCopy);
+            validationPanel.Add(validationDetails);
 
             if (totalMissingTranslations > 0)
             {
                 var showMissingButton = new Button(ShowMissingTranslations)
                 {
-                    text = $"Show missing ({totalMissingTranslations})",
+                    text = "Show missing",
                     tooltip = "Clear the search, enable the missing-translations filter, and open the first affected language."
                 };
                 showMissingButton.AddToClassList("ml-button");
@@ -544,18 +562,13 @@ namespace MLoc.Editor
 
             _dictionarySearchField.SetValueWithoutNotify(string.Empty);
             _missingTranslationsOnlyToggle.SetValueWithoutNotify(true);
-            ApplyDictionaryFilters();
-
-            var firstAffectedLanguage = MyLocalization.Instance.DictionaryLangCodes.FirstOrDefault(language =>
-            {
-                _editorDictionariesDataCache.TryGetValue(language, out var dictionary);
-                return dictionary == null || _allLocalizationKeys.Any(key =>
-                    !dictionary.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value));
-            });
-            var affectedTab = rootVisualElement.Query<Tab>($"tab_{firstAffectedLanguage}").First();
-            var tabView = rootVisualElement.Query<TabView>(_uiName_dictionaryTabsContainer).First();
-            if (affectedTab != null && tabView != null)
-                tabView.activeTab = affectedTab;
+            var firstAffectedLanguage = _editorDictionariesDataCache
+                .First(pair => pair.Value.Values.Any(string.IsNullOrWhiteSpace)).Key;
+            var affectedTab = _tabs.Q<Tab>($"tab_{firstAffectedLanguage}");
+            if (affectedTab != null && affectedTab != _tabs.activeTab)
+                _tabs.activeTab = affectedTab;
+            else
+                ApplyDictionaryFilters();
 
             ShowNotification(new GUIContent("Showing missing translations."));
         }
@@ -570,7 +583,7 @@ namespace MLoc.Editor
             if (unsupportedLanguages.Count > 0)
                 details.Add($"Unsupported language columns: {string.Join(", ", unsupportedLanguages.Take(10))}");
 
-            return details.Count == 0 ? "The dictionary passed the available validation checks." : string.Join("\n", details);
+            return string.Join("\n", details);
         }
 
         private void CreateDictionaryToolbarGUI(TemplateContainer container)
@@ -594,141 +607,107 @@ namespace MLoc.Editor
 
         private void ApplyDictionaryFilters()
         {
-            if (_dictionarySearchField == null || _missingTranslationsOnlyToggle == null)
+            if (_tabs?.activeTab == null)
                 return;
 
+            var tab = _tabs.activeTab;
+            var language = (LanguageCode)tab.userData;
+            var column = _editorDictionariesDataCache[language];
+            var list = tab.Q<ListView>("translatePairsViewContainer");
+            var keys = (List<string>)list.itemsSource;
             var search = _dictionarySearchField.value?.Trim() ?? string.Empty;
             var missingOnly = _missingTranslationsOnlyToggle.value;
-            var visibleCount = 0;
-            var totalCount = 0;
-
-            foreach (var dictionary in _editorDictionariesData.Values)
+            keys.Clear();
+            foreach (var key in _allLocalizationKeys)
             {
-                foreach (var pair in dictionary.TranslatePairsData.Values)
-                {
-                    totalCount++;
-                    var matchesSearch = string.IsNullOrEmpty(search) ||
-                                        pair.LocalizationTag.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                        pair.LocalizationText.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
-                    var visible = matchesSearch && (!missingOnly || pair.IsMissing);
-                    pair.PanelView.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
-                    if (visible)
-                        visibleCount++;
-                }
+                var value = column[key];
+                if (missingOnly && !string.IsNullOrWhiteSpace(value))
+                    continue;
+                if (search.Length == 0 || key.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    value.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0)
+                    keys.Add(key);
             }
 
-            if (_filterResultsLabel != null)
-                _filterResultsLabel.text = visibleCount == totalCount
-                    ? $"{totalCount:N0} entries"
-                    : $"{visibleCount:N0} of {totalCount:N0}";
+            if (list.userData is true)
+                keys.Sort(StringComparer.Ordinal);
+            var empty = tab.Q<Label>("emptyResultsLabel");
+            empty.text = missingOnly && search.Length == 0
+                ? "No missing translations in this language."
+                : "No matching entries in this language. Change your search or reset filters.";
+            empty.style.display = keys.Count == 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            list.style.display = keys.Count == 0 ? DisplayStyle.None : DisplayStyle.Flex;
+            list.RefreshItems();
+            if (keys.Count > 0)
+                list.ScrollToItem(0);
 
-            _clearFiltersButton?.SetEnabled(!string.IsNullOrEmpty(search) || missingOnly);
+            _filterResultsLabel.text = $"{keys.Count:N0} of {_allLocalizationKeys.Count:N0}";
+            _filterResultsLabel.tooltip = $"Matching keys in {tab.label}";
+            _clearFiltersButton.SetEnabled(!string.IsNullOrEmpty(_dictionarySearchField.value) || missingOnly);
         }
 
         private void CreateDictionaryTabsGUI(MyLocalization localization, TemplateContainer container)
         {
-            foreach (var langCode in localization.DictionaryLangCodes)
-                AddDictionaryInGUI(container, langCode);
-        }
-
-        private void AddDictionaryInGUI(TemplateContainer container, LanguageCode langCode)
-        {
-            var dictionaryTabsContainer = container.Query<TabView>(_uiName_dictionaryTabsContainer).First();
-            var tabDictionaryView = _tabDictionaryViewAsset.Instantiate();
-
-            var newTab = new Tab();
-            newTab.Add(tabDictionaryView);
-            newTab.name = $"tab_{langCode}";
-            newTab.label = Settings.GetSystemLanguage(langCode).ToString();
-            dictionaryTabsContainer.Add(newTab);
-
-            var dictionaryDataEditor = _editorDictionariesData[langCode.ToString()] = InitTabComponents(tabDictionaryView, langCode);
-            if (!_editorDictionariesDataCache.TryGetValue(langCode, out var dictionary))
+            _tabs = container.Q<TabView>(_uiName_dictionaryTabsContainer);
+            // The tab strip and the active tab each have a separate UI Toolkit content container.
+            _tabs.contentContainer.style.flexGrow = 1;
+            foreach (var language in localization.DictionaryLangCodes)
             {
-                Debug.LogWarning($"Dictionary data for language <{langCode}> was not found.");
-                dictionary = new Dictionary<string, string>();
-            }
-
-            foreach (var key in _allLocalizationKeys)
-            {
-                dictionary.TryGetValue(key, out var value);
-                AddTranslatePairInGUI(dictionaryDataEditor, (key, value ?? string.Empty));
-            }
-
-            if (MyLocalization.Instance.ActiveDictionary.LangCode == langCode)
-                dictionaryTabsContainer.activeTab = newTab;
-        }
-
-        private MyLocalizationDictionaryEditorData InitTabComponents(TemplateContainer tabDictionaryView, LanguageCode langCode)
-        {
-            var sortBtn = tabDictionaryView.Query<Button>("sortButton").First();
-            sortBtn.RegisterCallback<ClickEvent>(_ =>
-            {
-                var editorData = _editorDictionariesData[langCode.ToString()];
-                var pairs = editorData.TranslatePairsData.Values.ToList();
-                foreach (var pair in pairs)
-                    pair.PanelView.RemoveFromHierarchy();
-
-                editorData.TranslatePairsData.Clear();
-                _editorDictionariesDataCache.TryGetValue(langCode, out var dictionary);
-                dictionary ??= new Dictionary<string, string>();
-                foreach (var key in _allLocalizationKeys.OrderBy(key => key, StringComparer.Ordinal))
+                var tab = new Tab
                 {
-                    dictionary.TryGetValue(key, out var value);
-                    AddTranslatePairInGUI(editorData, (key, value ?? string.Empty));
-                }
-
-                ApplyDictionaryFilters();
-
-                var msg = $"Tags sorted";
-                SaveChanges(msg);
-            });
-
-            var dictionaryDataEditor = new MyLocalizationDictionaryEditorData
-            {
-                TranslatePairsViewContainer = tabDictionaryView.Query<VisualElement>("translatePairsViewContainer").First(),
-                TranslatePairsData = new Dictionary<string, MyLocalizationTranslatePairsEditorData>()
-            };
-
-            return dictionaryDataEditor;
-        }
-
-        private void AddTranslatePairInGUI(MyLocalizationDictionaryEditorData dictionaryDataEditor, (string key, string value) translatePair)
-        {
-            var localizationTagView = _localizationTagViewAsset.Instantiate();
-            localizationTagView.AddToClassList("ml-translation-template");
-            if (dictionaryDataEditor.TranslatePairsData.Count % 2 != 0)
-                localizationTagView.AddToClassList("ml-translation-template--alternate");
-
-            dictionaryDataEditor.TranslatePairsViewContainer.Add(localizationTagView);
-            dictionaryDataEditor.TranslatePairsData[translatePair.key] = InitTranslatePairComponent(localizationTagView, translatePair);
-        }
-
-        private MyLocalizationTranslatePairsEditorData InitTranslatePairComponent(TemplateContainer localizationTagView, (string key, string value) translatePair)
-        {
-            var cDataEditor = new MyLocalizationTranslatePairsEditorData
-            {
-                PanelView = localizationTagView,
-                LocalizationTagLabel = localizationTagView.Query<Label>("localizationTagLabel").First(),
-                LocalizationTextLabel = localizationTagView.Query<Label>("localizationTextLabel").First(),
-                LocalizationTag = translatePair.key,
-                LocalizationText = translatePair.value ?? string.Empty,
-                IsMissing = string.IsNullOrWhiteSpace(translatePair.value)
-            };
-
-            cDataEditor.LocalizationTagLabel.text = translatePair.key;
-            cDataEditor.LocalizationTagLabel.tooltip = translatePair.key;
-            cDataEditor.LocalizationTextLabel.text = cDataEditor.IsMissing ? "Missing translation" : translatePair.value;
-            cDataEditor.LocalizationTextLabel.tooltip = cDataEditor.IsMissing
-                ? $"No translation is defined for <{translatePair.key}> in this language."
-                : translatePair.value;
-            if (cDataEditor.IsMissing)
-            {
-                localizationTagView.AddToClassList("ml-translation-template--missing");
-                cDataEditor.LocalizationTextLabel.AddToClassList("ml-missing-copy");
+                    name = $"tab_{language}",
+                    label = Settings.GetSystemLanguage(language).ToString(),
+                    userData = language
+                };
+                tab.style.flexGrow = 1;
+                tab.contentContainer.style.flexGrow = 1;
+                var panel = _tabDictionaryViewAsset.Instantiate();
+                panel.style.flexGrow = 1;
+                var list = panel.Q<ListView>("translatePairsViewContainer");
+                var keys = new List<string>();
+                var column = _editorDictionariesDataCache[language];
+                list.selectionType = SelectionType.None;
+                list.virtualizationMethod = CollectionVirtualizationMethod.DynamicHeight;
+                list.fixedItemHeight = 32;
+                list.makeItem = MakeRow;
+                list.bindItem = (row, index) => BindRow(row, index, keys[index], column[keys[index]]);
+                list.itemsSource = keys;
+                panel.Q<Button>("sortButton").clicked += () =>
+                {
+                    list.userData = true;
+                    ApplyDictionaryFilters();
+                    SaveChanges("Tags sorted");
+                };
+                tab.Add(panel);
+                _tabs.Add(tab);
+                if (localization.ActiveDictionary.LangCode == language)
+                    _tabs.activeTab = tab;
             }
 
-            return cDataEditor;
+            _tabs.activeTabChanged += (_, _) => ApplyDictionaryFilters();
+        }
+
+        private VisualElement MakeRow()
+        {
+            var row = _localizationTagViewAsset.Instantiate();
+            row.AddToClassList("ml-translation-template");
+            row.userData = new MyLocalizationTranslatePairsEditorData
+            {
+                LocalizationTagLabel = row.Q<Label>("localizationTagLabel"),
+                LocalizationTextLabel = row.Q<Label>("localizationTextLabel")
+            };
+            return row;
+        }
+
+        private static void BindRow(VisualElement row, int index, string key, string value)
+        {
+            var labels = (MyLocalizationTranslatePairsEditorData)row.userData;
+            var missing = string.IsNullOrWhiteSpace(value);
+            labels.LocalizationTagLabel.text = labels.LocalizationTagLabel.tooltip = key;
+            labels.LocalizationTextLabel.text = missing ? "Missing translation" : value;
+            labels.LocalizationTextLabel.tooltip = missing ? $"No translation for {key} in this language." : value;
+            labels.LocalizationTextLabel.EnableInClassList("ml-missing-copy", missing);
+            row.EnableInClassList("ml-translation-template--alternate", index % 2 != 0);
+            row.EnableInClassList("ml-translation-template--missing", missing);
         }
 
         private void UpdateDictionarySelector(MyLocalization localization)

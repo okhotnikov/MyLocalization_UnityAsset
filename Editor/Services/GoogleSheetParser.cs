@@ -133,11 +133,22 @@ namespace MLoc.Services
             return result;
         }
 
+        internal static void ValidateLanguages(Dictionary<string, Dictionary<string, string>> data)
+        {
+            if (!data.TryGetValue("language.name", out var names) || names == null ||
+                !names.Any(pair => Settings.TryParseLanguageCode(pair.Key, out var code) &&
+                    Enum.IsDefined(typeof(LanguageCode), code) && !string.IsNullOrWhiteSpace(pair.Value)))
+            {
+                throw new ArgumentException("The language.name row needs at least one supported language with a native name. The existing dictionary was not changed.");
+            }
+        }
+
         public void SaveLocalization(Dictionary<string, Dictionary<string, string>> data)
         {
             if (data == null || data.Count == 0)
                 throw new ArgumentException("Localization data must contain at least one entry.", nameof(data));
 
+            ValidateLanguages(data);
             try
             {
                 var dictionary = JObject.FromObject(data);

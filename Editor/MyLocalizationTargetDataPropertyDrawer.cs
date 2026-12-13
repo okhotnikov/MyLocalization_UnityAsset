@@ -4,6 +4,7 @@ namespace MLoc.Editor
     using System.Linq;
     using MLoc.Data;
     using UnityEditor;
+    using UnityEditor.UIElements;
     using UnityEngine;
     using UnityEngine.UIElements;
 
@@ -23,16 +24,7 @@ namespace MLoc.Editor
             var resetButton = root.Query<Button>("resetTagButton").First();
             var tagProperty = property.FindPropertyRelative("_tagGuid");
 
-            var myLoc = MyLocalization.Instance;
-            if (myLoc?.ActiveDictionary != null)
-            {
-                foreach (var pair in myLoc.ActiveDictionary.TranslatePairs
-                             .Where(pair => pair != null && !string.IsNullOrWhiteSpace(pair.LocalizedTag))
-                             .OrderBy(pair => pair.LocalizedTag, StringComparer.Ordinal))
-                {
-                    dropdownTags.AddItem(pair.LocalizedTag, pair.LocalizedText);
-                }
-            }
+            PopulateKeys(dropdownTags, MyLocalization.Instance);
 
             dropdownTags.RegisterValueChangedCallback(chEvent =>
             {
@@ -54,7 +46,22 @@ namespace MLoc.Editor
 
             UpdateSelectionState(selectionState, resetButton, dropdownTags, tagProperty.stringValue);
 
+            root.TrackPropertyValue(tagProperty, updated =>
+                UpdateSelectionState(selectionState, resetButton, dropdownTags, updated.stringValue));
             return root;
+        }
+
+        internal static void PopulateKeys(CustomDropDown dropdownTags, MyLocalization myLoc)
+        {
+            if (myLoc?.ActiveDictionary != null)
+            {
+                foreach (var pair in myLoc.ActiveDictionary.TranslatePairs
+                             .Where(pair => pair != null && !string.IsNullOrWhiteSpace(pair.LocalizedTag))
+                             .OrderBy(pair => pair.LocalizedTag, StringComparer.Ordinal))
+                {
+                    dropdownTags.AddItem(pair.LocalizedTag, myLoc.GetInspectorText(pair));
+                }
+            }
         }
 
         private static void UpdateSelectionState(

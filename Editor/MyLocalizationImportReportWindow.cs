@@ -51,7 +51,8 @@ namespace MLoc.Editor
         public string FailureMessage { get; private set; }
 
         public bool IsFailure => !string.IsNullOrWhiteSpace(FailureMessage);
-        public bool HasChanges => AddedKeys.Count > 0 || ChangedKeys.Count > 0 || RemovedKeys.Count > 0;
+        public bool RequiresFormatUpdate { get; set; }
+        public bool HasChanges => RequiresFormatUpdate || AddedKeys.Count > 0 || ChangedKeys.Count > 0 || RemovedKeys.Count > 0;
 
         public LocalizationImportSeverity Severity
         {
@@ -148,12 +149,20 @@ namespace MLoc.Editor
             {
                 eyebrow.text = "GOOGLE SHEETS \u00B7 IMPORT INTERRUPTED";
                 title.text = "Localization import failed";
-                summary.text = "The local dictionary was not changed. Review the error details below.";
+                summary.text = "Review the error details below before retrying.";
                 status.text = "CRITICAL";
                 return;
             }
 
             eyebrow.text = "GOOGLE SHEETS \u00B7 IMPORT REPORT";
+            if (!_report.HasChanges)
+            {
+                title.text = "No dictionary changes";
+                summary.text = "The worksheet still has validation issues. Select a row for details.";
+                status.text = _report.Severity == LocalizationImportSeverity.Critical ? "CRITICAL" : "REVIEW";
+                return;
+            }
+
             switch (_report.Severity)
             {
                 case LocalizationImportSeverity.Critical:
@@ -167,11 +176,11 @@ namespace MLoc.Editor
                     status.text = "REVIEW";
                     break;
                 default:
-                    title.text = _report.HasChanges ? "Ready to import" : "Localization is up to date";
-                    summary.text = _report.HasChanges
-                        ? "No validation issues found. Review the changes and import when ready."
-                        : "The local dictionary matches Google Sheets and all validation checks passed.";
-                    status.text = _report.HasChanges ? "READY" : "UP TO DATE";
+                    title.text = "Ready to import";
+                    summary.text = _report.RequiresFormatUpdate
+                        ? "Import will create a dictionary in the current format."
+                        : "No validation issues found. Review the changes before importing.";
+                    status.text = "READY";
                     break;
             }
         }
@@ -236,7 +245,7 @@ namespace MLoc.Editor
                 "Broken references",
                 _report.BrokenReferences,
                 LocalizationImportSeverity.Critical,
-                "Every $key reference points to an existing key.",
+                "All references resolve without cycles.",
                 "Broken");
             BindValidationRow(
                 "unsupportedRow", "unsupportedCount", "unsupportedSample",
@@ -330,7 +339,7 @@ namespace MLoc.Editor
             if (!_report.HasChanges || _report.IsFailure)
             {
                 hint.text = _report.IsFailure
-                    ? "The existing localization file remains unchanged."
+                    ? "Check the local dictionary before retrying."
                     : "There is nothing new to import.";
                 cancelButton.style.visibility = Visibility.Hidden;
                 primaryButton.text = "Close";
@@ -408,7 +417,7 @@ namespace MLoc.Editor
         private void ShowFailureDetails()
         {
             _detailsTitle.text = "Import error";
-            _detailsSummary.text = "The download, parsing or save step could not be completed. Check the Console for the full stack trace.";
+            _detailsSummary.text = "Check the configuration and the Unity Console for details.";
             _detailsList.Clear();
             var errorLabel = new Label(_report.FailureMessage);
             errorLabel.AddToClassList("ml-report-details-item");

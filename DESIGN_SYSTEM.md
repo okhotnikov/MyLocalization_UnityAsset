@@ -5,6 +5,7 @@ MyLocalization uses the **Lingua Teal** theme: a restrained teal identity built 
 ## Style architecture
 
 - `Editor/uss/mylocalization-editor.uss` contains reusable layout, spacing, typography, component structure, and neutral surfaces.
+- `Editor/uss/mylocalization-font-tools.uss` contains character group and report layout.
 - `Editor/uss/custom-dropdown.uss` contains the reusable localization-key selector structure.
 - `Editor/uss/mylocalization-import-report.uss` contains the fixed import-report structure and neutral surfaces.
 - `Editor/uss/mylocalization-theme.uss` contains the plugin-specific identity and semantic colors.
@@ -16,7 +17,7 @@ When adapting this design to another plugin, keep the layout files and replace t
 | Role | Dark theme | Light theme | Usage |
 | --- | --- | --- | --- |
 | Brand action | `#47796F` | `#3F7D74` | Primary actions |
-| Brand hover | `#4B7B73` | `#4B8B81` | Hovered primary actions |
+| Brand hover | `#4B7B73` | `#386F67` | Hovered primary actions |
 | Brand pressed | `#3D6962` | `#356A63` | Pressed primary actions |
 | Brand indicator | `#538E85` | `#3F7D74` | Progress and non-text accents |
 | Brand text | `#8FBFB7` | `#2F6F67` | Eyebrows and informational metadata |
@@ -34,9 +35,8 @@ Use Unity's editor font and the following size hierarchy:
 
 | Level | Size | Usage |
 | --- | --- | --- |
-| Display | `21px` | Main window title |
-| Setup title | `17px` | First-run state |
-| Inspector title | `16px` | Component identity |
+| Display | `17px` | Main window, font tools and first-run titles |
+| Inspector title | `13px` | Component identity |
 | Section title | `15px` | Major content sections |
 | Card title | `12–14px` | Card and field-group headings |
 | Body | `11px` | Translation content and primary descriptions |
@@ -46,6 +46,8 @@ Use Unity's editor font and the following size hierarchy:
 Do not use editor text below `9px`. Use bold weight for hierarchy and state labels, not for every row.
 
 ## Spacing and geometry
+
+Keep the language and sync controls above the translation list. Show the issue summary while coverage is collapsed. Place coverage text above its bar so that the fill never changes the text contrast.
 
 Use the shared spacing rhythm: `2`, `4`, `6`, `8`, `12`, `16`, and `20px`.
 

@@ -13,7 +13,7 @@ namespace MLoc.Editor
     internal sealed class LocalizationFontToolsWindow : EditorWindow
     {
         private const string StylePath = "Packages/com.eokhotnikov.mylocalization/Editor/uss/";
-        [SerializeField] private string _report = "Select a charset JSON config, then preview changes and font coverage before exporting.";
+        [SerializeField] private string _report = "Load a config or enter a JSON path and add a group. Preview coverage before building.";
         [SerializeField] private string _configPath = "";
         [SerializeField] private List<LocalizationCharsetGroup> _groups;
         private TextField _reportField;
@@ -29,7 +29,7 @@ namespace MLoc.Editor
                 _groups = null;
             }
             if (!string.IsNullOrWhiteSpace(_configPath) && (_groups == null || _groups.Count == 0))
-                Run(LoadConfig);
+                Run(() => LoadConfig(_configPath));
         }
 
         [MenuItem("Window/MyLocalization Font Tools")]
@@ -56,18 +56,17 @@ namespace MLoc.Editor
             root.Add(scroll);
             var hero = new VisualElement();
             hero.AddToClassList("ml-hero");
-            hero.Add(new Label("LOCALIZATION / FONT TOOLS") { name = "fontToolsEyebrow" });
-            hero.Add(new Label("Character sets for TMP Font Asset Creator") { name = "fontToolsTitle" });
+            hero.Add(new Label("TMP character sets") { name = "fontToolsTitle" });
             scroll.Add(hero);
 
-            scroll.Add(Heading("Character groups"));
-            scroll.Add(Note($"Dictionary: {Settings.DictionaryAssetsFilePath}. Paths are relative to the project root. Build charsets here, then update atlases in TMP Font Asset Creator using Characters from File."));
+            scroll.Add(Heading("Configuration"));
+            scroll.Add(Note($"Dictionary  \u00B7  {Settings.DictionaryAssetsFilePath}\nPaths are relative to the project root. Use Characters from File in TMP Font Asset Creator to update atlases."));
             scroll.Add(TextInput("Charset JSON config", _configPath, value => _configPath = value));
             var configActions = Row();
             configActions.Add(new Button(BrowseConfig) { text = "Browse..." });
             configActions.Add(new Button(() => Run(() =>
             {
-                var report = LoadConfig();
+                var report = LoadConfig(_configPath);
                 CreateGUI();
                 return report;
             })) { text = "Load config" });
@@ -78,6 +77,7 @@ namespace MLoc.Editor
                 return "Charset config saved.";
             })) { text = "Save config" });
             scroll.Add(configActions);
+            scroll.Add(Heading("Character groups"));
             _groups ??= new List<LocalizationCharsetGroup>();
             foreach (var group in _groups.ToArray())
                 scroll.Add(GroupView(group));
@@ -103,9 +103,10 @@ namespace MLoc.Editor
             scroll.Add(_reportField);
         }
 
-        private string LoadConfig()
+        private string LoadConfig(string path)
         {
-            _groups = LocalizationCharsetExporter.LoadGroups(_configPath);
+            _groups = LocalizationCharsetExporter.LoadGroups(path);
+            _configPath = path;
             EditorPrefs.SetString(ConfigPreferenceKey, _configPath);
             return "Charset config loaded.";
         }
@@ -115,10 +116,9 @@ namespace MLoc.Editor
             var path = EditorUtility.OpenFilePanel("Select charset config", Application.dataPath, "json");
             if (string.IsNullOrEmpty(path))
                 return;
-            _configPath = ProjectRelativePath(path);
             Run(() =>
             {
-                var report = LoadConfig();
+                var report = LoadConfig(ProjectRelativePath(path));
                 CreateGUI();
                 return report;
             });
@@ -154,7 +154,9 @@ namespace MLoc.Editor
             foldout.Add(TextInput("Include groups (comma-separated)", group.includeGroups, value => group.includeGroups = value));
             foldout.Add(TextInput("Subtract group (empty keeps all)", group.subtractGroup, value => group.subtractGroup = value));
             foldout.Add(Note("Coverage reads the selected font only, without fallbacks or dynamic glyph insertion. Group subtraction uses dictionary charsets, never font coverage."));
-            foldout.Add(new Button(() => { _groups.Remove(group); CreateGUI(); }) { text = "Remove group" });
+            var remove = new Button(() => { _groups.Remove(group); CreateGUI(); }) { text = "Remove group" };
+            remove.AddToClassList("ml-button--danger");
+            foldout.Add(remove);
             return foldout;
         }
 

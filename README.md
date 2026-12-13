@@ -34,6 +34,22 @@ Using .tgz archive
 3. Use `MyLocalization.Get(key)` when localized text is needed from code. To change the key of a localization target at runtime, call `SetLocalizationKey(key)`: it stores the key and immediately applies `MyLocalization.Get(key)` for the active language. `LocalizationKey` returns the current key.
 4. Call `MyLocalization.Instance.SetLanguage(...)` to switch the active language. Enabled localization targets update automatically.
 
+### Reviewing the dictionary
+
+Open **Window > MyLocalization**. Search matches keys and translation text in the
+selected tab. Switch tabs to apply the same search and **Missing only** filter to
+another language. The counter shows matching keys in that tab. **Reset** clears
+both filters. **Sort A–Z** changes only the order shown in that tab.
+
+Expand **Coverage by language** for completion rates. The table displays source
+cells, including keys with no translations. The target Inspector shows resolved
+text for the preview language in Edit Mode and the active language in Play Mode.
+
+Google Sheets imports require at least one supported column with a nonblank
+native name in `language.name`. The import report lists missing targets and
+cycles in English `$key` references. Review issues even if the values match the
+local file. Approve a format upgrade before the editor rewrites a legacy file.
+
 ## Localization fonts
 
 Open **Window > MyLocalization Font Tools** to export character sets for TMP
