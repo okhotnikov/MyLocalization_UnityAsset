@@ -12,6 +12,40 @@ namespace MLoc.Editor.Tests
 
     public class LocalizationDictionaryLoadTests
     {
+        [Test]
+        public void DateLikeTextIsPreservedInLocalAndDownloadedDictionaries()
+        {
+            const string date = "2026-01-02T03:04:05+04:00";
+            const string json = "{'Meta':{},'localization':{'language.name':{'en':'English'},'text':{'en':'" + date + "'}}}";
+            var local = Utils.JsonUtils.GetJsonFromBytes(Encoding.UTF8.GetBytes(json), false);
+            Assert.That(local["localization"]["text"]["en"].Type, Is.EqualTo(Newtonsoft.Json.Linq.JTokenType.String));
+            Assert.That(local["localization"]["text"]["en"].ToString(), Is.EqualTo(date));
+
+            var service = new MyLocalization();
+            Assert.That(service.TryApplyDictionary(json, out _), Is.True);
+            Assert.That(service.GetLocalized("text"), Is.EqualTo(date));
+            Assert.That(service.TryApplyDictionary(json + "{}", out _), Is.False);
+        }
+
+        [TestCase("i\u0441", LanguageCode.@is)]
+        [TestCase(" PT-br ", LanguageCode.pt)]
+        [TestCase("ZH-cn", LanguageCode.zh_Hans)]
+        [TestCase("RU", LanguageCode.ru)]
+        public void AcceptedHeadersAlsoResolveValuesAndReferences(string column, LanguageCode language)
+        {
+            var json = @"{'Meta':{},'localization':{
+                'language.name':{'EN':'English','column':'Native'},
+                'title':{'EN':'Title','column':'Translated'},
+                'link':{'EN':'$title'},'other':{'EN':'Fallback'}}}".Replace("column", column);
+            var service = new MyLocalization();
+            Assert.That(service.TryApplyDictionary(json, language, out _), Is.True);
+            Assert.That(service.GetLocalized("title"), Is.EqualTo("Translated"));
+            Assert.That(service.GetLocalized("link"), Is.EqualTo("Translated"));
+            Assert.That(service.GetLocalized("other"), Is.EqualTo("Fallback"));
+            Assert.That(service.TryGet(language, "link", out var preview), Is.True);
+            Assert.That(preview, Is.EqualTo("Translated"));
+        }
+
         [TestCase("{\"broken\":")]
         [TestCase("")]
         public void InvalidDictionaryReturnsNullAndLogsCauseAsError(string json)

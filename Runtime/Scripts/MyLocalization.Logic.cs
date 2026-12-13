@@ -1,3 +1,7 @@
+#if UNITY_EDITOR
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("MyLocalization.Editor")]
+#endif
+
 namespace MLoc
 {
     using System;
@@ -34,7 +38,7 @@ namespace MLoc
                 return $"#{key}#";
             }
 
-            TryGetTranslationValueExact(valueObject, Settings.EnglishCodeString, out var englishValue);
+            var englishValue = ReadTranslation(valueObject, LanguageCode.en);
             if (!string.IsNullOrEmpty(englishValue) && englishValue.StartsWith("$", StringComparison.Ordinal))
             {
                 var nestedKey = englishValue.Substring(1);
@@ -47,14 +51,9 @@ namespace MLoc
                 return GetTranslationValueRecursive(langCode, nestedKey, dict, visitedKeys);
             }
 
-            foreach (var languageKey in Settings.GetDictionaryLanguageKeys(langCode))
-            {
-                if (TryGetTranslationValueExact(valueObject, languageKey, out var localizedValue) &&
-                    !string.IsNullOrEmpty(localizedValue))
-                {
-                    return localizedValue;
-                }
-            }
+            var localizedValue = langCode == LanguageCode.en ? englishValue : ReadTranslation(valueObject, langCode);
+            if (!string.IsNullOrEmpty(localizedValue))
+                return localizedValue;
 
             if (langCode != LanguageCode.en && !string.IsNullOrEmpty(englishValue))
             {
@@ -65,6 +64,38 @@ namespace MLoc
             Debug.LogWarning($"Missing {langCode} translation, key <{key}>");
             return $"#{key}#";
         }
+
+        internal static string ReadTranslation(JObject row, LanguageCode language)
+        {
+            // Prefer canonical spellings and existing aliases before accepting normalized headers.
+            foreach (var key in Settings.GetDictionaryLanguageKeys(language))
+            {
+                if (TryGetTranslationValueExact(row, key, out var value) && !string.IsNullOrEmpty(value))
+                    return value;
+            }
+
+            foreach (var column in row.Properties())
+            {
+                if (Settings.TryParseLanguageCode(column.Name, out var parsed) && parsed == language &&
+                    TryGetTranslationValueExact(row, column.Name, out var value) && !string.IsNullOrEmpty(value))
+                    return value;
+            }
+
+            return null;
+        }
+
+#if UNITY_EDITOR
+        // Inspecting every key must not emit a warning for every fallback in the preview language.
+        internal string GetInspectorText(MyTranslatePair pair)
+        {
+            var content = GetLocalizationContent(_dictionarySource);
+            if (Application.isPlaying || PreviewLanguageCode == ActiveDictionaryLangCode || content == null)
+                return pair.LocalizedText;
+
+            return ResolveTranslationForApply(PreviewLanguageCode, pair.LocalizedTag, content,
+                new HashSet<string>(StringComparer.Ordinal), new List<string>(), new List<string>());
+        }
+#endif
 
         private static bool TryGetTranslationValueExact(JObject valueObject, string code, out string value)
         {
@@ -321,7 +352,7 @@ namespace MLoc
             JObject dictionaryJObject;
             try
             {
-                dictionaryJObject = JObject.Parse(dictionaryJson);
+                dictionaryJObject = JsonUtils.ParseDictionary(dictionaryJson);
             }
             catch (Exception exception)
             {
@@ -500,7 +531,7 @@ namespace MLoc
                 return $"#{key}#";
             }
 
-            TryGetTranslationValueExact(valueObject, Settings.EnglishCodeString, out var englishValue);
+            var englishValue = ReadTranslation(valueObject, LanguageCode.en);
             if (!string.IsNullOrEmpty(englishValue) && englishValue.StartsWith("$", StringComparison.Ordinal))
             {
                 var nestedKey = englishValue.Substring(1);
@@ -519,14 +550,9 @@ namespace MLoc
                     warnings);
             }
 
-            foreach (var languageKey in Settings.GetDictionaryLanguageKeys(languageCode))
-            {
-                if (TryGetTranslationValueExact(valueObject, languageKey, out var localizedValue) &&
-                    !string.IsNullOrEmpty(localizedValue))
-                {
-                    return localizedValue;
-                }
-            }
+            var localizedValue = languageCode == LanguageCode.en ? englishValue : ReadTranslation(valueObject, languageCode);
+            if (!string.IsNullOrEmpty(localizedValue))
+                return localizedValue;
 
             if (languageCode != LanguageCode.en && !string.IsNullOrEmpty(englishValue))
             {

@@ -24,7 +24,7 @@ namespace MLoc.Editor
     {
         public static string Extract(string dictionaryJson, string languageCodes, string requiredCharacters = "", bool includeUnassignedLanguages = false, string assignedLanguageCodes = "", string keys = "")
         {
-            var root = JObject.Parse(dictionaryJson);
+            var root = Utils.JsonUtils.ParseDictionary(dictionaryJson);
             if (root[Settings.MetadataKey] is not JObject || root[Settings.LocalizationKey] is not JObject entries)
                 throw new FormatException("The dictionary must contain Meta and localization objects.");
 
@@ -40,7 +40,7 @@ namespace MLoc.Editor
                     throw new FormatException($"Localization key '{entry.Name}' must contain a language object.");
 
                 // Runtime references are whole English values, and override every language in this entry.
-                if (translations[Settings.EnglishCodeString]?.Value<string>()?.StartsWith("$", StringComparison.Ordinal) == true)
+                if (MyLocalization.ReadTranslation(translations, LanguageCode.en)?.StartsWith("$", StringComparison.Ordinal) == true)
                     continue;
 
                 foreach (var translation in translations.Properties())

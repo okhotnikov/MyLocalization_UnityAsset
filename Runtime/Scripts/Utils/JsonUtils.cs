@@ -15,6 +15,13 @@ namespace MLoc.Utils
             Debug.Log($"Saved at {filePath}");
         }
 
+        internal static JObject ParseDictionary(string json) =>
+            JsonConvert.DeserializeObject<JObject>(json, new JsonSerializerSettings
+            {
+                DateParseHandling = DateParseHandling.None,
+                CheckAdditionalContent = true
+            }) ?? throw new JsonReaderException("Expected a JSON object.");
+
         public static JObject GetJsonFromBytes(byte[] bytes, bool isCrypted)
         {
             try
@@ -45,7 +52,7 @@ namespace MLoc.Utils
             try
             {
                 using var textReader = new StreamReader(uncryptedStream, Encoding.UTF8);
-                using JsonReader jsonReader = new JsonTextReader(textReader);
+                using JsonReader jsonReader = new JsonTextReader(textReader) { DateParseHandling = DateParseHandling.None };
                 json = (JObject)JToken.ReadFrom(jsonReader);
             }
             catch (Exception e)
