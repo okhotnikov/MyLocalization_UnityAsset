@@ -13,7 +13,7 @@ https://github.com/okhotnikov/MyLocalization_UnityAsset.git
 
 To install a specific stable release, append its tag to the URL:
 
-https://github.com/okhotnikov/MyLocalization_UnityAsset.git#v0.1.9
+https://github.com/okhotnikov/MyLocalization_UnityAsset.git#v0.1.24
 
 Unity locks Git dependencies to a commit in `Packages/packages-lock.json`. To move
 an existing installation to another tag, update the revision in `Packages/manifest.json`
@@ -418,7 +418,7 @@ Prepare the version commit and matching tag from a clean `main` branch:
 Review the generated commit and tag, then push them together:
 
 ```bash
-git push origin main v0.1.10
+git push origin main v0.1.24
 ```
 
 Pushing the tag runs the release workflow. The workflow verifies that the tag

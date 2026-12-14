@@ -3,7 +3,7 @@
         <engine:VisualElement name="buttonsViewContainer" class="ml-column-header">
             <engine:Label text="Key" class="ml-column-header__key" />
             <engine:Label text="Translation" class="ml-column-header__translation" />
-            <engine:Button text="Sort A–Z" name="sortButton" tooltip="Sort keys in this tab without changing the file." class="ml-button ml-button--secondary ml-sort-button" />
+            <engine:Button text="Sort A&#x2013;Z" name="sortButton" tooltip="Sort keys in this tab without changing the file." class="ml-button ml-button--secondary ml-sort-button" />
         </engine:VisualElement>
         <engine:Label name="emptyResultsLabel" class="ml-empty-results" />
         <engine:ListView name="translatePairsViewContainer" class="ml-translation-list" />

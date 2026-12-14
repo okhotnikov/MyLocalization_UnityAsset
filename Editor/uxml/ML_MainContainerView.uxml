@@ -12,7 +12,7 @@
 
         <engine:VisualElement name="dictionariesViewContainer" class="ml-dictionaries-section">
             <engine:VisualElement name="dictionaryToolbarContainer" class="ml-toolbar">
-                <engine:TextField name="dictionarySearchField" label="Search" placeholder-text="Key or translation…" class="ml-search-field" />
+                <engine:TextField name="dictionarySearchField" label="Search" placeholder-text="Key or translation&#x2026;" class="ml-search-field" />
                 <engine:Toggle text="Missing only" name="missingTranslationsOnlyToggle" class="ml-missing-toggle" />
                 <engine:Button text="Reset" name="clearFiltersButton" tooltip="Clear search and filters." class="ml-button ml-button--ghost" />
                 <engine:Label name="filterResultsLabel" class="ml-results-chip" />
